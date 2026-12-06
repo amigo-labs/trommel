@@ -11,7 +11,7 @@ await build({
   logLevel: 'warn',
   build: {
     lib: { entry: path.resolve(here, '../src/core.ts'), formats: ['es'], fileName: () => 'trommel-core.js' },
-    outDir: path.resolve(here, '../../amigo-trommel-build/js'),
+    outDir: path.resolve(here, '../../../crates/amigo-trommel-js/js'),
     emptyOutDir: false,
     minify: false,
     target: 'es2022',

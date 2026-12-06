@@ -16,6 +16,8 @@ export { cyclesPerSecond, patternToEventStream, queryEvents } from './pattern/ev
 export { initStrudel, strudelModules } from './pattern/strudel-bridge.js';
 export { hapToTrigger, resolveVoice, STRUDEL_ALIASES, voicePool } from './pattern/voice-output.js';
 export { midiToNote, noteToMidi } from './pattern/notes.js';
+export { PatternPlayer } from './pattern/player.js';
+export { NativeAudioEngine } from './engine-bridge/native.js';
 
 /** `defineConfig` for `trommel.config.ts` (identity, typed). */
 export function defineConfig<T extends TrommelConfig>(config: T): T {

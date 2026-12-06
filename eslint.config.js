@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', 'packages/amigo-trommel-build/js/**', '**/test-results/**', '**/node_modules/**', '**/src/wasm/**', 'target/**', '**/src-tauri/target/**'],
+    ignores: ['**/dist/**', 'crates/amigo-trommel-js/js/**', '**/test-results/**', '**/node_modules/**', '**/src/wasm/**', 'target/**', '**/src-tauri/target/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

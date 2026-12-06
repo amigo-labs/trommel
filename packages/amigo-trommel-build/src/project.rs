@@ -7,7 +7,7 @@ use amigo_audio_core::VoiceDefinition;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::compile::js::{JsHost, js_string, normalize};
+use crate::compile::js::{js_string, normalize, project_host};
 use crate::error::{BuildError, Result};
 
 /// `trommel.config.ts` (all fields optional).
@@ -228,7 +228,7 @@ impl Project {
                 root.display()
             )));
         }
-        let mut js = JsHost::new(root)?;
+        let mut js = project_host(root)?;
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
 
@@ -412,7 +412,7 @@ impl Project {
         project.js_modules = js
             .loaded_modules()
             .into_iter()
-            .filter_map(|m| js.compiled(&m).map(|c| (m, c)))
+            .filter_map(|m| js.loaded_source(&m).map(|c| (m, c)))
             .collect();
         Ok(project)
     }

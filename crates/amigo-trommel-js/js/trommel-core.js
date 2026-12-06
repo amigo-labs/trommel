@@ -116,6 +116,10 @@ var VoiceImpl = class {
 function isVoice(value) {
 	return value instanceof VoiceImpl;
 }
+/** Binds a voice to the engine it was loaded into (used by engine bridges). */
+function bindVoice(voice, engine, id) {
+	if (voice instanceof VoiceImpl) voice.bind(engine, id);
+}
 /** Returns the serializable definition of a voice or definition. */
 function voiceDefinitionOf(voice) {
 	return isVoice(voice) ? voice.__voiceDefinition : voice;
@@ -7360,9 +7364,205 @@ function patternToEventStream(def, pool, cycles = 1) {
 		events: queryEvents(def, 0, cycles, pool)
 	};
 }
+// src/pattern/player.ts
+/**
+* Plays a pattern on an engine: queries Strudel in small windows on the
+* control thread and schedules sample-accurate triggers (lookahead
+* scheduling). Pattern and tempo changes take effect from the next window.
+*/
+var PatternPlayer = class {
+	engine;
+	pool;
+	options;
+	#def;
+	#start = 0;
+	#scheduledUntil = 0;
+	#timer;
+	#reported = /* @__PURE__ */ new Set();
+	#lookahead;
+	#interval;
+	#startDelay;
+	constructor(engine, pool, options = {}) {
+		this.engine = engine;
+		this.pool = pool;
+		this.options = options;
+		this.#lookahead = options.lookahead ?? .1;
+		this.#interval = options.interval ?? 25;
+		this.#startDelay = options.startDelay ?? .05;
+	}
+	get playing() {
+		return this.#def !== void 0;
+	}
+	#cps() {
+		return cyclesPerSecond(this.#def?.tempo ?? 120);
+	}
+	/** Current position in cycles (fractional), or 0 when stopped. */
+	get currentCycle() {
+		if (!this.#def) return 0;
+		return Math.max(0, (this.engine.currentTime - this.#start) * this.#cps());
+	}
+	/** Starts playback (applies the pattern's tempo and mixer). */
+	async play(def) {
+		this.stop();
+		this.engine.setTempo(def.tempo ?? 120);
+		if (def.mixer) await this.engine.applyMixer(def.mixer);
+		this.#def = def;
+		this.#start = this.engine.currentTime + this.#startDelay;
+		this.#scheduledUntil = 0;
+		if (this.#interval > 0) this.#timer = setInterval(() => this.tick(), this.#interval);
+		this.tick();
+	}
+	/** Swaps the pattern while playing (live coding); keeps the position. */
+	async update(def, pool) {
+		if (pool) this.pool = pool;
+		if (!this.#def) return;
+		const cycle = this.currentCycle;
+		const now = this.engine.currentTime;
+		this.#def = def;
+		this.#start = now - cycle / this.#cps();
+		this.engine.setTempo(def.tempo ?? 120);
+		if (def.mixer) await this.engine.applyMixer(def.mixer);
+	}
+	/** Updates the voice pool (e.g. after voices changed). */
+	setVoicePool(pool) {
+		this.pool = pool;
+	}
+	/** Schedules everything up to `now + lookahead`. */
+	tick() {
+		const def = this.#def;
+		if (!def) return;
+		const cps = this.#cps();
+		const until = (this.engine.currentTime + this.#lookahead - this.#start) * cps;
+		if (until <= this.#scheduledUntil) return;
+		const unknown = /* @__PURE__ */ new Set();
+		const events = queryEvents(def, this.#scheduledUntil, until, this.pool, unknown);
+		this.#scheduledUntil = until;
+		for (const e of events) {
+			const time = this.#start + e.time;
+			const id = this.engine.trigger(e.voice, e.params, time);
+			this.engine.release(id, time + e.duration);
+			this.options.onEvent?.(e, time);
+		}
+		for (const s of unknown) if (!this.#reported.has(s)) {
+			this.#reported.add(s);
+			this.options.onUnknownSound?.(s);
+		}
+	}
+	/** Stops scheduling and silences the engine. */
+	stop() {
+		clearInterval(this.#timer);
+		this.#timer = void 0;
+		if (this.#def) this.engine.stopAll();
+		this.#def = void 0;
+	}
+};
+// src/engine-bridge/base.ts
+/** Shared bookkeeping of all engine bridges (ids, voice binding, meters). */
+var BaseAudioEngine = class {
+	#nextInstanceId = 1;
+	#meterListeners = /* @__PURE__ */ new Set();
+	allocateInstanceId() {
+		return this.#nextInstanceId++;
+	}
+	emitMeter(meter) {
+		for (const listener of this.#meterListeners) listener(meter);
+	}
+	onMeter(listener) {
+		this.#meterListeners.add(listener);
+		return () => this.#meterListeners.delete(listener);
+	}
+	async loadVoice(id, voice) {
+		await this.loadVoiceJson(id, serializeVoiceDefinition(voice));
+		if (isVoice(voice)) bindVoice(voice, this, id);
+	}
+};
+// src/engine-bridge/native.ts
+function nativeBridge() {
+	return globalThis.__trommel_native__;
+}
+function message(err) {
+	return err instanceof Error ? err.message : String(err);
+}
+/** Engine running inside QuickJS (Tauri desktop app, amigo-engine). */
+var NativeAudioEngine = class extends BaseAudioEngine {
+	#bridge;
+	constructor(bridge = nativeBridge(), _config = {}) {
+		super();
+		if (!bridge) throw new AudioEngineError("no native bridge (globalThis.__trommel_native__) available");
+		this.#bridge = bridge;
+	}
+	get sampleRate() {
+		return this.#bridge.sampleRate;
+	}
+	get currentTime() {
+		return this.#bridge.currentTime();
+	}
+	async loadSample(key, bytes) {
+		try {
+			this.#bridge.loadSample(key, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+		} catch (err) {
+			throw new AudioEngineError(`sample "${key}": ${message(err)}`);
+		}
+	}
+	async loadVoiceJson(id, json) {
+		try {
+			this.#bridge.loadVoice(id, json);
+		} catch (err) {
+			throw new VoiceLoadError(id, message(err));
+		}
+	}
+	unloadVoice(id) {
+		this.#bridge.unloadVoice(id);
+	}
+	trigger(voiceId, params = {}, time) {
+		return this.#bridge.trigger(voiceId, JSON.stringify(params), time ?? -1);
+	}
+	release(instanceId, time) {
+		this.#bridge.release(instanceId, time ?? -1);
+	}
+	stop(instanceId) {
+		this.#bridge.stop(instanceId);
+	}
+	stopAll() {
+		this.#bridge.stopAll();
+	}
+	setInstanceParam(instanceId, name, value) {
+		this.#bridge.setInstanceParam(instanceId, name, JSON.stringify(value));
+	}
+	setTrack(trackId, settings) {
+		this.#bridge.setTrack(trackId, JSON.stringify(settings));
+	}
+	setMasterGain(gain) {
+		this.#bridge.setMasterGain(gain);
+	}
+	async applyMixer(config) {
+		try {
+			this.#bridge.applyMixer(JSON.stringify(config));
+		} catch (err) {
+			throw new AudioEngineError(`mixer: ${message(err)}`);
+		}
+	}
+	setTempo(bpm) {
+		this.#bridge.setTempo(bpm);
+	}
+	setInterpolation(quality) {
+		this.#bridge.setInterpolation(quality);
+	}
+	/** Polls the native meter (hosts call this from their UI loop). */
+	pollMeter() {
+		const json = this.#bridge.meter?.();
+		if (!json) return void 0;
+		const meter = JSON.parse(json);
+		this.emitMeter(meter);
+		return meter;
+	}
+	async close() {
+		this.#bridge.stopAll();
+	}
+};
 // src/core.ts
 /** `defineConfig` for `trommel.config.ts` (identity, typed). */
 function defineConfig(config) {
 	return config;
 }
-export { AudioEngineError, DEFAULT_TEMPO, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, envelope, eq3, filter, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, midiToNote, noteToMidi, patternDefinitionOf, patternToEventStream, queryEvents, resolveVoice, reverb, sample, serializeVoiceDefinition, dist_exports as strudelCore, strudelModules, voiceDefinitionOf, voicePool };
+export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, envelope, eq3, filter, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, midiToNote, noteToMidi, patternDefinitionOf, patternToEventStream, queryEvents, resolveVoice, reverb, sample, serializeVoiceDefinition, dist_exports as strudelCore, strudelModules, voiceDefinitionOf, voicePool };

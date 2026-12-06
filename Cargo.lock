@@ -36,13 +36,33 @@ name = "amigo-trommel-build"
 version = "0.1.0"
 dependencies = [
  "amigo-audio-core",
+ "amigo-trommel-js",
  "clap",
  "notify",
- "rquickjs",
  "serde",
  "serde_json",
  "sha2",
  "swc_core",
+]
+
+[[package]]
+name = "amigo-trommel-js"
+version = "0.1.0"
+dependencies = [
+ "amigo-audio-core",
+ "rquickjs",
+ "serde_json",
+]
+
+[[package]]
+name = "amigo-trommel-player"
+version = "0.1.0"
+dependencies = [
+ "amigo-audio-core",
+ "amigo-trommel-build",
+ "amigo-trommel-js",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
