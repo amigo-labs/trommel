@@ -181,6 +181,25 @@ impl WebAudioEngine {
         self.inner.set_master_gain(gain);
     }
 
+    /// Tempo in BPM.
+    pub fn set_tempo(&mut self, bpm: f32) {
+        self.inner.set_tempo(bpm);
+    }
+
+    /// Resampling quality: `"linear"`, `"hermite"` or `"sinc"`.
+    pub fn set_interpolation(&mut self, quality: &str) -> Result<(), JsValue> {
+        let q: crate::sample::Interpolation =
+            serde_json::from_str(&format!("\"{quality}\"")).map_err(js_err)?;
+        self.inner.set_interpolation(q);
+        Ok(())
+    }
+
+    /// Applies a mixer configuration (tracks, busses, sends, master FX).
+    pub fn apply_mixer_json(&mut self, json: &str) -> Result<(), JsValue> {
+        let config: crate::MixerConfig = serde_json::from_str(json).map_err(js_err)?;
+        self.inner.mixer_mut().apply_config(&config).map_err(js_err)
+    }
+
     /// Renders interleaved stereo into `output`.
     pub fn process(&mut self, output: &mut [f32]) {
         self.inner.process(output);
