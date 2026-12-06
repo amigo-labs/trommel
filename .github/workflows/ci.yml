@@ -59,7 +59,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:wasm
+      # The editor type-checks and tests against the runtime's dist output.
+      - run: pnpm --filter @amigo/trommel build
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Typecheck the demo project's voice files
+        run: pnpm --filter demo.trommel typecheck
+      - name: Editor end-to-end tests (Chromium)
+        working-directory: apps/amigo-trommel
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --trace off
