@@ -58,6 +58,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Embedded QuickJS runtime bundle is up to date
+        run: |
+          pnpm --filter @amigo/trommel bundle:core
+          git diff --exit-code packages/amigo-trommel-build/js
       - run: pnpm build:wasm
       # The editor type-checks and tests against the runtime's dist output.
       - run: pnpm --filter @amigo/trommel build
