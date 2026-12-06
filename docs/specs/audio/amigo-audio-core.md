@@ -481,6 +481,45 @@ Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch":
 - Alle transzendenten Funktionen laufen über `amigo_audio_core::math` (pure-Rust `libm`), nicht über `std`, weil die Plattform-libm im letzten Bit abweichen kann.
 - Der Hash-Test (`tests/determinism.rs`) hasht die `f32`-Ausgabe (Little Endian) mit SHA-256. Referenz-Hashes liegen in `tests/fixtures/expected_*_hash.txt` und werden mit `TROMMEL_BLESS=1` neu erzeugt.
 
+### Modulation (Phase-4-Annahmen)
+
+- Modulatoren laufen mit **Control-Rate** (alle 32 Frames). Amplitude und Pan werden über jeden Block linear gerampt (klickfrei).
+- Einheiten von `amount` je Target: `amp` multiplikativ (Envelope: `1 - amount + amount·env`, LFO: `1 + lfo`), `pitch` in **Oktaven** (`amount: 0.5` = halbe Oktave, wie im Spec-Beispiel), `filter.cutoff` in Oktaven, `filter.resonance`, `pan` und `fx.<kind>.<param>` additiv.
+- `fx.<kind>.<param>` adressiert den **ersten** FX dieses Typs in der Kette. Unbekannte Targets oder Targets auf fehlende FX sind ein Validierungsfehler.
+- Envelope-Kurven sind Polynome (deterministisch): `exp` = `1-(1-p)^3` (schneller Start), `log` = `p^3`.
+- LFO mit `sync: 'tempo'`: `rate` ist die Zykluslänge in Beats (Frequenz = BPM/60/rate). `random` ist Sample & Hold pro Zyklus mit deterministischem Seed.
+- Mit Amp-Envelope endet eine Instanz, sobald der Envelope fertig ist (oder Sustain 0 erreicht); `release` startet die Release-Phase aller Envelopes.
+
+### Pitch und Root-Note
+
+- `VoiceParams.pitch` ist eine **relative** Transposition in Halbtönen (0 = Originaltonhöhe), plus `detune` (Cents) und Pitch-Modulation. `rootNote` wird im Core nicht angewendet; er dient den Hosts zur Umrechnung absoluter Noten (MIDI, Strudel `note`): `pitch = note - rootNote`.
+
+### Filter
+
+- TPT-State-Variable-Filter. `resonance` 0 entspricht Butterworth (Q ≈ 0,707), 1 nahe Selbstoszillation. `drive` ist eine tanh-Sättigung vor dem Filter. Ohne `filter` (oder `type: 'bypass'`) wird nicht gefiltert.
+
+### Effekte
+
+- `AudioEffect::process` arbeitet auf **interleaved Stereo**. Zusätzlich `param()`, `kind()`, `set_tempo()` und `silent_gap_secs()` (für Tail-Erkennung).
+- Voice-FX-Tails (Delay, Reverb) klingen nach Sample-Ende aus; die Instanz endet nach 50 ms Stille plus längster Delay-Zeit (max. 30 s).
+- `delay.time` als Beat-Notation (`'1/4'`) bezieht sich auf das Engine-Tempo (`set_tempo`, Default 120 BPM); eine Viertel ist ein Beat. Maximal 4 s.
+- `reverb.size` ist nach der Erstellung fix (bestimmt die Delay-Längen), `decay` ist die RT60-Zeit.
+- Zusätzlich zu den Voice-FX gibt es `compressor` (`threshold`, `ratio`, `attack`, `release`, `makeup`) und `limiter` (`ceiling`, `release`) als Mixer-FX.
+
+### Externalized Parameters (`paramBindings`)
+
+- `enum`: der passende `when`-Eintrag setzt Target-Werte. `continuous`: `map: 'linear'` liefert den auf `0..1` normalisierten Wert, `{ from, to }` bildet linear (geclamped) ab.
+- Anwendung je Target: `amp` multipliziert, `pitch` addiert Halbtöne, alle anderen Targets (`filter.cutoff`, `pan`, `fx.*`) werden als Basiswert **gesetzt**; Modulation wirkt darauf.
+
+### Mixer
+
+- Sends sind **post-fader** (nach Track-Gain/Pan). Master: erst Gain, dann Master-FX (Limiter zuletzt).
+- Deklarative Konfiguration `MixerConfig` (`{ tracks: { kick: { gain, pan, mute, solo, fx, sends: { verb: 0.3 } } }, busses: { verb: { gain, fx } }, master: { gain, fx } }`), validiert vor jeder Änderung.
+
+### Resampling
+
+- `Interpolation::{Linear, Hermite, Sinc}`; Default Hermite. Sinc (16 Taps, Blackman-Fenster, Tabelle) für den Pre-Render-Pfad: `amigo-trommel-build` setzt `set_interpolation(Sinc)`. Kein Anti-Aliasing-Tiefpass beim Hochtransponieren.
+
 ## Implementierungsstand
 
 | Schritt | Stand |
@@ -488,11 +527,20 @@ Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch":
 | 1. Crate-Setup, Module-Struktur, Plattform-Targets | ✅ (native + `wasm32-unknown-unknown` in CI) |
 | 2. Sample-Decoding via symphonia | ✅ WAV, FLAC, AIFF, OGG Vorbis, MP3 |
 | 3. Basis-Sample-Player | ✅ inkl. Loop, Reverse, Start-Offset, lineare Interpolation |
-| 4. WASM-Bindings | ✅ Rust-Seite (`--features wasm`); AudioWorklet-Integration folgt mit `amigo-trommel-runtime` |
-| 8. Voice-Definition und VoiceManager | ✅ Basis (Polyphonie, Stealing) |
-| 10. Mixer (Tracks + Master) | ✅ Basis; Busse/Sends folgen mit Schritt 13 |
-| 15. Determinismus-Test-Suite | ✅ Basis (Hash-Tests auf Linux/Windows/macOS) |
-| übrige Schritte | offen |
+| 4. WASM-Bindings | ✅ inkl. AudioWorklet-Integration über `amigo-trommel-runtime` |
+| 5. AdsrEnvelope | ✅ |
+| 6. Pitch-Shifting (Linear/Hermite/Sinc) | ✅ |
+| 7. SvfFilter | ✅ |
+| 8. Voice-Definition und VoiceManager | ✅ inkl. Modulation, Filter, FX, Param-Bindings |
+| 9. Basis-Effekte (Distortion, Delay, Reverb) | ✅ |
+| 10. Mixer mit Track/Bus/Master | ✅ |
+| 11. LFO | ✅ |
+| 12. Erweiterte Effekte (Chorus, Bitcrusher, EQ3, Compressor, Limiter) | ✅ |
+| 13. Send-Routing im Mixer | ✅ |
+| 14. Audio-Analyse | offen (Phase 8) |
+| 15. Determinismus-Test-Suite | ✅ (Kick, Pattern, volle DSP-Kette mit Sinc) |
+| 16. Performance-Benchmarks | offen (Phase 12) |
+| 17. Native-API für Engine | offen (Phase 11) |
 
 ## Implementierungs-Reihenfolge
 
