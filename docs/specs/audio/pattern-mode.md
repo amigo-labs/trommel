@@ -30,7 +30,7 @@ export default stack(
 
 ## Strudel als Pattern-Sprache
 
-amigo-trommel verwendet [Strudel](https://strudel.cc) direkt als Pattern-Sprache. Strudel ist eine JavaScript-Portierung von TidalCycles, MIT-lizenziert.
+amigo-trommel verwendet [Strudel](https://strudel.cc) direkt als Pattern-Sprache. Strudel ist eine JavaScript-Portierung von TidalCycles und steht unter AGPL-3.0-or-later; amigo-trommel ist deshalb ebenfalls AGPL-3.0-or-later lizenziert.
 
 ### Warum Strudel
 
