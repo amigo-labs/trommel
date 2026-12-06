@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../project/app-state.svelte.js';
   import FilterSection from './FilterSection.svelte';
+  import AnalysisSection from './AnalysisSection.svelte';
   import FxSection from './FxSection.svelte';
   import ModulationSection from './ModulationSection.svelte';
   import ParamsSection from './ParamsSection.svelte';
@@ -49,6 +50,7 @@
         </div>
       {/if}
     </Section>
+    <AnalysisSection />
     <SourceSection />
     <div class="columns">
       <ModulationSection />

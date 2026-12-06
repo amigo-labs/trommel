@@ -2,6 +2,10 @@ import * as runtime from '@amigo/trommel';
 import {
   computeSpectrogram,
   decodeAudio,
+  encodeWav,
+  sliceInterleaved,
+  sliceRanges,
+  type FullAnalysis,
   type AudioEngine,
   type DecodedAudio,
   type EngineMeter,
@@ -9,7 +13,7 @@ import {
   type SpectrogramData,
   type VoiceDefinition,
 } from '@amigo/trommel';
-import { getEngine, resumeAudio } from '../audio/engine.js';
+import { getAnalysis, getEngine, resumeAudio } from '../audio/engine.js';
 import { updateVoiceSource, voiceFile } from './codegen.js';
 import { type ProjectFs, walkFiles } from './fs.js';
 import { ModuleLoader } from './modules.js';
@@ -78,6 +82,11 @@ export class AppState {
     external: {},
   });
   samples = $state.raw<string[]>([]);
+  analysis = $state.raw<FullAnalysis | null>(null);
+  analysing = $state(false);
+  /** User override of the detected tempo (session only). */
+  bpmOverride = $state<number | null>(null);
+  showMarkers = $state({ beats: true, onsets: true, silence: true });
 
   #appliedJson = '';
   /** Definitions edited in this session (until the next reload from disk). */
@@ -154,6 +163,8 @@ export class AppState {
     this.selectedId = id;
     this.audio = null;
     this.spectrogram = null;
+    this.analysis = null;
+    this.bpmOverride = null;
     this.selection = null;
     this.#resetDraft();
     const entry = this.selected;
@@ -166,9 +177,81 @@ export class AppState {
       this.audio = audio;
       this.view = { from: 0, to: audio.duration };
       this.spectrogram = await computeSpectrogram(audio.mono, audio.sampleRate, 1024);
+      void this.#analyse(id, audio);
     } catch (err) {
       this.status = `Sample nicht lesbar: ${err instanceof Error ? err.message : String(err)}`;
     }
+  }
+
+  async #analyse(id: string, audio: DecodedAudio): Promise<void> {
+    this.analysing = true;
+    try {
+      const client = await getAnalysis();
+      const result = await client.analyze(audio.mono, audio.sampleRate);
+      if (this.selectedId === id) this.analysis = result;
+    } catch (err) {
+      this.status = `Analyse fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      this.analysing = false;
+    }
+  }
+
+  /** Re-runs loop suggestions with a (user-set) tempo. */
+  async setBpm(bpm: number | null): Promise<void> {
+    this.bpmOverride = bpm;
+    const audio = this.audio;
+    const current = this.analysis;
+    if (!audio || !current) return;
+    const client = await getAnalysis();
+    const loops = await client.suggestLoops(audio.mono, audio.sampleRate, bpm ?? undefined);
+    this.analysis = { ...current, loops };
+  }
+
+  /** Sets the loop region of the draft. */
+  applyLoop(start: number, end: number): void {
+    const src = this.draft?.source;
+    if (!src) return;
+    const round = (t: number) => Math.round(t * 10000) / 10000;
+    src.loop = true;
+    src.loopStart = round(start);
+    src.loopEnd = round(end);
+  }
+
+  /** Auto-trim: skip leading silence via the start offset. */
+  autoTrim(): void {
+    const lead = this.analysis?.silence.leadingSilence ?? 0;
+    if (this.draft) this.draft.source.startOffset = Math.round(lead * 10000) / 10000;
+  }
+
+  /**
+   * Cuts the sample at `points` (seconds) into sub-samples and creates one
+   * voice per slice (`<id>Slice1`, …) next to the current voice.
+   */
+  async slice(points: number[]): Promise<number> {
+    const fs = this.project;
+    const entry = this.selected;
+    const audio = this.audio;
+    if (!fs?.writable || !entry || !audio) return 0;
+    const ranges = sliceRanges(points, audio.duration);
+    const dir = dirname(entry.samplePath);
+    let made = 0;
+    for (const [i, [start, end]] of ranges.entries()) {
+      const id = `${entry.id}Slice${i + 1}`;
+      if (this.voices.some((v) => v.id === id)) continue;
+      const pcm = sliceInterleaved(audio.interleaved, audio.channels, audio.sampleRate, start, end);
+      const samplePath = join(dir, `${entry.id}-slice-${String(i + 1).padStart(2, '0')}.wav`);
+      await fs.writeBytes(samplePath, await encodeWav(pcm, audio.channels, audio.sampleRate));
+      const file = join(dirname(entry.file), `${id}.ts`);
+      const def = runtime.defineVoice({ source: runtime.sample({ file: relative(dirname(file), samplePath) }) })
+        .__voiceDefinition;
+      await fs.writeText(file, voiceFile(id, def));
+      made++;
+    }
+    const keep = entry.id;
+    await this.reload();
+    await this.select(keep);
+    this.status = `${made} Slices als Voices angelegt`;
+    return made;
   }
 
   #resetDraft(): void {

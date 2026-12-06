@@ -183,6 +183,29 @@
         <div class="label loop" style:left="{toX(source.loopEnd ?? duration)}px"><span>Loop End</span></div>
       {/if}
     {/if}
+    {#if app.analysis}
+      {#if app.showMarkers.silence}
+        {#if app.analysis.silence.leadingSilence > 0}
+          <div class="silence" style:left="0px" style:width="{toX(app.analysis.silence.leadingSilence)}px"></div>
+        {/if}
+        {#if app.analysis.silence.trailingSilence > 0}
+          <div class="silence" style:left="{toX(duration - app.analysis.silence.trailingSilence)}px" style:width="{width - toX(duration - app.analysis.silence.trailingSilence)}px"></div>
+        {/if}
+        {#each app.analysis.silence.internalSilence as r, i (i)}
+          <div class="silence" style:left="{toX(r.startSeconds)}px" style:width="{toX(r.endSeconds) - toX(r.startSeconds)}px"></div>
+        {/each}
+      {/if}
+      {#if app.showMarkers.beats}
+        {#each app.analysis.beats.beats as b, i (i)}
+          <div class="beat" class:down={app.analysis.beats.downbeats.includes(i)} style:left="{toX(b.timeSeconds)}px"></div>
+        {/each}
+      {/if}
+      {#if app.showMarkers.onsets}
+        {#each app.analysis.onsets.onsets as o, i (i)}
+          <div class="onset" style:left="{toX(o.timeSeconds)}px" style:opacity={0.4 + 0.6 * o.strength} title="Onset {o.timeSeconds.toFixed(3)} s · {Math.round(o.spectralCentroid)} Hz"></div>
+        {/each}
+      {/if}
+    {/if}
     {#each markers as m (m.id)}
       <div class="label marker" style:left="{toX(m.time)}px">
         <span>{m.label} <button onclick={() => app.removeMarker(m.id)} title="Marker entfernen">×</button></span>
@@ -206,4 +229,8 @@
   .start { border-color: var(--accent-2); color: var(--accent-2); }
   .loop { border-color: #a78bfa; color: #a78bfa; }
   .marker { border-color: #f9e2af; color: #f9e2af; }
+  .silence { position: absolute; top: 0; bottom: 0; background: rgba(0, 0, 0, 0.45); }
+  .beat { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(96, 165, 250, 0.6); }
+  .beat.down { border-left: 2px solid rgba(96, 165, 250, 0.95); }
+  .onset { position: absolute; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #c0c0d0; }
 </style>
