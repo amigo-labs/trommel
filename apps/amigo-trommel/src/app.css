@@ -1,0 +1,26 @@
+:root {
+  --bg: #16161d;
+  --panel: #1f1f29;
+  --panel-2: #2a2a37;
+  --line: #34344a;
+  --text: #e8e8f0;
+  --muted: #9a9ab0;
+  --accent: #ff9f43;
+  --accent-2: #4dd4ac;
+  --danger: #ff6b6b;
+  color-scheme: dark;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); }
+button {
+  font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 12px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); color: #1b1200; border-color: var(--accent); font-weight: 600; }
+button.active { border-color: var(--accent-2); color: var(--accent-2); }
+code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }

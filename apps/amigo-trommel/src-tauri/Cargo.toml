@@ -1,0 +1,26 @@
+[package]
+name = "amigo-trommel-desktop"
+description = "amigo-trommel desktop app (Tauri v2)"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "amigo_trommel_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+
+# Standalone workspace: the desktop shell needs system WebView libraries and
+# is built in its own CI job, not with the core workspace.
+[workspace]
+
+[lints.rust]
+unsafe_code = "deny"

@@ -1,9 +1,9 @@
 ---
 title: amigo-audio-core
-status: draft
+status: stable
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # amigo-audio-core
@@ -428,6 +428,119 @@ Performance-Targets:
 - **SIMD-Optimierungen** für Realtime-Pfad
 - **GPU-Beschleunigte FFT** für Analyse (WebGPU)
 - **ML-Integration** für Drum-Transcription (via ONNX Runtime)
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+Kleine Lücken der Spec, die bei der Implementation mit folgenden Annahmen geschlossen wurden:
+
+### Voice-JSON-Format
+
+Die JSON-Form einer `VoiceDefinition` entspricht 1:1 dem, was `defineVoice()` in `amigo-trommel-runtime` erzeugt (`JSON.stringify`):
+
+- Keys sind **camelCase** (`externalParams`, `rootNote`, `loopStart`, …). Rust nutzt `#[serde(rename_all = "camelCase")]`.
+- Tagged Unions (Source, später Modulation-Slots und FX) nutzen den Diskriminator **`kind`**, weil `type` bereits als Parameter-Name belegt ist (`filter.type`, `distortion.type`, `reverb.type`).
+- Zeiten (`startOffset`, `loopStart`, `loopEnd`) sind **Sekunden**. Frame-Angaben werden in Phase 1 nicht unterstützt.
+- `detune` ist in Cents, `rootNote` ein Notenname (`"C4"`) oder eine MIDI-Nummer.
+- `polyphony` ist `"mono"` oder `{ "poly": n, "stealing": "oldest" | "quietest" | "similar" }`, Default `"mono"`.
+
+```json
+{
+  "source": { "kind": "sample", "file": "../samples/kick-808.wav", "rootNote": "C2",
+              "loop": false, "startOffset": 0, "reverse": false, "detune": 0 },
+  "externalParams": ["pitch", "punch"],
+  "polyphony": "mono"
+}
+```
+
+Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch": 0.5 }`. Alle Keys außer `pitch`/`velocity`/`pan` landen in `VoiceParams::external`.
+
+### Samples
+
+- Das `file`-Feld einer Sample-Source ist ein **Sample-Key**. Der Host lädt die Sample-Daten vorher per `AudioEngine::load_sample(key, Sample)` bzw. `load_sample_bytes(key, bytes)` (WASM: `load_sample`), denn im AudioWorklet gibt es kein Dateisystem. `load_voice` schlägt mit `MissingSample` fehl, wenn das Sample fehlt.
+- Weicht die Sample-Rate eines Samples von der Engine-Rate ab, wird beim Abspielen resampelt.
+
+### Output-Format
+
+- `AudioEngine::process(&mut [f32])` rendert **interleaved Stereo** (L, R, L, R, …), wie im Pre-Render-Pseudo-Code von `amigo-trommel-build.md`. Für AudioWorklets gibt es zusätzlich `process_planar(left, right)`.
+- Größere Buffer als `buffer_size` werden intern in Blöcke geteilt.
+
+### Mixer-Routing
+
+- Jede geladene Voice bekommt automatisch einen Mixer-Track mit ihrem Namen (`TrackId` = Voice-Id). Das passt zu `definePattern({ mixer: { tracks: { kick: … } } })`.
+- Track-Pan ist eine Balance (Mitte = unity), Voice-Pan ist Constant-Power (Mitte = −3 dB).
+
+### Triggering und Timing
+
+- `trigger` gibt `Result<InstanceId>` zurück (Fehler bei unbekannter Voice). Zusätzlich `trigger_with_id`, weil die Web-Bridge Instance-Ids im Main-Thread vergibt.
+- Sample-genaues Scheduling: `schedule_trigger(frame, …)`, `schedule_release(frame, id)` auf der Engine-Timeline (`current_frame()`).
+- `release` ohne Amp-Envelope: Loop-Samples blenden in 5 ms aus, One-Shot-Samples spielen zu Ende. `stop` und Voice-Stealing nutzen einen 2-ms-Declick-Fade.
+- Im WASM-API werden Instance-Ids und Frames als `f64` übergeben (exakt bis 2^53), damit JS kein `BigInt` braucht.
+
+### Determinismus
+
+- Alle transzendenten Funktionen laufen über `amigo_audio_core::math` (pure-Rust `libm`), nicht über `std`, weil die Plattform-libm im letzten Bit abweichen kann.
+- Der Hash-Test (`tests/determinism.rs`) hasht die `f32`-Ausgabe (Little Endian) mit SHA-256. Referenz-Hashes liegen in `tests/fixtures/expected_*_hash.txt` und werden mit `TROMMEL_BLESS=1` neu erzeugt.
+
+### Modulation (Phase-4-Annahmen)
+
+- Modulatoren laufen mit **Control-Rate** (alle 32 Frames). Amplitude und Pan werden über jeden Block linear gerampt (klickfrei).
+- Einheiten von `amount` je Target: `amp` multiplikativ (Envelope: `1 - amount + amount·env`, LFO: `1 + lfo`), `pitch` in **Oktaven** (`amount: 0.5` = halbe Oktave, wie im Spec-Beispiel), `filter.cutoff` in Oktaven, `filter.resonance`, `pan` und `fx.<kind>.<param>` additiv.
+- `fx.<kind>.<param>` adressiert den **ersten** FX dieses Typs in der Kette. Unbekannte Targets oder Targets auf fehlende FX sind ein Validierungsfehler.
+- Envelope-Kurven sind Polynome (deterministisch): `exp` = `1-(1-p)^3` (schneller Start), `log` = `p^3`.
+- LFO mit `sync: 'tempo'`: `rate` ist die Zykluslänge in Beats (Frequenz = BPM/60/rate). `random` ist Sample & Hold pro Zyklus mit deterministischem Seed.
+- Mit Amp-Envelope endet eine Instanz, sobald der Envelope fertig ist (oder Sustain 0 erreicht); `release` startet die Release-Phase aller Envelopes.
+
+### Pitch und Root-Note
+
+- `VoiceParams.pitch` ist eine **relative** Transposition in Halbtönen (0 = Originaltonhöhe), plus `detune` (Cents) und Pitch-Modulation. `rootNote` wird im Core nicht angewendet; er dient den Hosts zur Umrechnung absoluter Noten (MIDI, Strudel `note`): `pitch = note - rootNote`.
+
+### Filter
+
+- TPT-State-Variable-Filter. `resonance` 0 entspricht Butterworth (Q ≈ 0,707), 1 nahe Selbstoszillation. `drive` ist eine tanh-Sättigung vor dem Filter. Ohne `filter` (oder `type: 'bypass'`) wird nicht gefiltert.
+
+### Effekte
+
+- `AudioEffect::process` arbeitet auf **interleaved Stereo**. Zusätzlich `param()`, `kind()`, `set_tempo()` und `silent_gap_secs()` (für Tail-Erkennung).
+- Voice-FX-Tails (Delay, Reverb) klingen nach Sample-Ende aus; die Instanz endet nach 50 ms Stille plus längster Delay-Zeit (max. 30 s).
+- `delay.time` als Beat-Notation (`'1/4'`) bezieht sich auf das Engine-Tempo (`set_tempo`, Default 120 BPM); eine Viertel ist ein Beat. Maximal 4 s.
+- `reverb.size` ist nach der Erstellung fix (bestimmt die Delay-Längen), `decay` ist die RT60-Zeit.
+- Zusätzlich zu den Voice-FX gibt es `compressor` (`threshold`, `ratio`, `attack`, `release`, `makeup`) und `limiter` (`ceiling`, `release`) als Mixer-FX.
+
+### Externalized Parameters (`paramBindings`)
+
+- `enum`: der passende `when`-Eintrag setzt Target-Werte. `continuous`: `map: 'linear'` liefert den auf `0..1` normalisierten Wert, `{ from, to }` bildet linear (geclamped) ab.
+- Anwendung je Target: `amp` multipliziert, `pitch` addiert Halbtöne, alle anderen Targets (`filter.cutoff`, `pan`, `fx.*`) werden als Basiswert **gesetzt**; Modulation wirkt darauf.
+
+### Mixer
+
+- Sends sind **post-fader** (nach Track-Gain/Pan). Master: erst Gain, dann Master-FX (Limiter zuletzt).
+- Deklarative Konfiguration `MixerConfig` (`{ tracks: { kick: { gain, pan, mute, solo, fx, sends: { verb: 0.3 } } }, busses: { verb: { gain, fx } }, master: { gain, fx } }`), validiert vor jeder Änderung.
+
+### Resampling
+
+- `Interpolation::{Linear, Hermite, Sinc}`; Default Hermite. Sinc (16 Taps, Blackman-Fenster, Tabelle) für den Pre-Render-Pfad: `amigo-trommel-build` setzt `set_interpolation(Sinc)`. Kein Anti-Aliasing-Tiefpass beim Hochtransponieren.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1. Crate-Setup, Module-Struktur, Plattform-Targets | ✅ (native + `wasm32-unknown-unknown` in CI) |
+| 2. Sample-Decoding via symphonia | ✅ WAV, FLAC, AIFF, OGG Vorbis, MP3 |
+| 3. Basis-Sample-Player | ✅ inkl. Loop, Reverse, Start-Offset, lineare Interpolation |
+| 4. WASM-Bindings | ✅ inkl. AudioWorklet-Integration über `amigo-trommel-runtime` |
+| 5. AdsrEnvelope | ✅ |
+| 6. Pitch-Shifting (Linear/Hermite/Sinc) | ✅ |
+| 7. SvfFilter | ✅ |
+| 8. Voice-Definition und VoiceManager | ✅ inkl. Modulation, Filter, FX, Param-Bindings |
+| 9. Basis-Effekte (Distortion, Delay, Reverb) | ✅ |
+| 10. Mixer mit Track/Bus/Master | ✅ |
+| 11. LFO | ✅ |
+| 12. Erweiterte Effekte (Chorus, Bitcrusher, EQ3, Compressor, Limiter) | ✅ |
+| 13. Send-Routing im Mixer | ✅ |
+| 14. Audio-Analyse | ✅ (siehe `audio-analysis.md`) |
+| 15. Determinismus-Test-Suite | ✅ (Kick, Pattern, volle DSP-Kette mit Sinc) |
+| 16. Performance-Benchmarks | ✅ `cargo bench -p amigo-audio-core` (CI): Trigger 0,008 ms, 256 Voices 36 % / mit 2 FX 65 % des 128-Frame-Budgets @ 44,1 kHz, 30 s Analyse 0,13 s |
+| 17. Native-API für Engine | ✅ (Crate-Root-Re-Exports; Bundle-Wiedergabe in `crates/amigo-trommel-player`) |
 
 ## Implementierungs-Reihenfolge
 

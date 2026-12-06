@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel — Pattern-Modus
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # Pattern-Modus
@@ -30,7 +30,7 @@ export default stack(
 
 ## Strudel als Pattern-Sprache
 
-amigo-trommel verwendet [Strudel](https://strudel.cc) direkt als Pattern-Sprache. Strudel ist eine JavaScript-Portierung von TidalCycles, MIT-lizenziert.
+amigo-trommel verwendet [Strudel](https://strudel.cc) direkt als Pattern-Sprache. Strudel ist eine JavaScript-Portierung von TidalCycles und steht unter AGPL-3.0-or-later; amigo-trommel ist deshalb ebenfalls AGPL-3.0-or-later lizenziert.
 
 ### Warum Strudel
 
@@ -368,6 +368,28 @@ Diese Features sind in Phase 1 *nicht* enthalten:
 - **Pattern-Library** als Browse-View über alle Patterns im Projekt
 - **Pattern-Templates** (Genre-Presets: House, DnB, Chiptune, etc.)
 - **AI-Pattern-Suggestion** basierend auf existierenden Patterns
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+- **Eine Datenquelle:** Das Grid wird bei jeder Darstellung aus dem Strudel-Code des Tracks abgeleitet und bei jeder Änderung als Code zurückgeschrieben. Es gibt keine gespeicherten Grid-Daten.
+- **Tracks** sind die Argumente von `stack(...)` im Default-Export. Grid-Edits ersetzen nur den Text des jeweiligen Arguments; Kommentare und andere Tracks bleiben unverändert. Tempo, Swing, Humanize und Mixer werden als Properties von `definePattern({...})` geschrieben (ein nackter `export default stack(...)` wird dabei in `definePattern` eingepackt).
+- **Grid-kompatibel** ist ein Track der Form `s("<mini>")` oder `s("<mini>").gain(<zahl | "mini">)` mit genau **einem** Sound; Mini-Notation: Name, `~`, `[…]`, `*n`, `!n`, `?`/`?p`. Alles andere (inkl. `.slow`/`.fast` auf dem Track) ist Code-only. Die Grid-Auflösung ist die kleinste aus 8/16/32/64, auf die alle Onsets passen; Sub-Steps erscheinen über eine höhere Auflösung statt über ein Sub-Step-Menü.
+- **Code-Generierung** reduziert auf die gröbste äquivalente Auflösung und nutzt `x*n`, wenn sich ein einzelner Step wiederholt. Uneinheitliche Velocities werden als `.gain("…")`-Muster geschrieben, einheitliche als `.gain(v)`. `?` = 50 %, `?p` = Drop-Wahrscheinlichkeit `p`.
+- **Bedienung:** Klick = an/aus, Shift-Klick = 50 % Wahrscheinlichkeit, Alt-Klick/Rechtsklick = Velocity 1 → 0,75 → 0,5 → 0,25. Neue Steps übernehmen eine einheitliche Track-Velocity.
+- Ein **neuer Track** startet mit einem Schlag auf Step 1 (`s("kick")`), weil ein leerer Track (`s("~")`) keinen Sound mehr kennt; ein komplett geleerter Track wird zu `s("~")` und ist danach Code-only.
+- **Code-View:** CodeMirror 6 mit Voice-Autocomplete in `s("…")`; `Ctrl/Cmd+Enter` wertet aus und speichert, `Ctrl/Cmd+.` stoppt. Grid-Edits laufen sofort (Datei nach 300 ms gespeichert).
+- **Visualisierung:** Statt einer Multi-Track-Waveform mit Live-Audio zeigt der Editor einen Pattern-Plot (Events eines Cycles pro Voice, Höhe = Velocity) mit Cycle-Indikator. Live-Pegel pro Track fehlen noch (die Engine meldet nur den Master-Pegel).
+- **Mixer:** Gain, Pan, Solo, Mute und FX-Chips pro Track sowie Master-Gain/-FX in der UI; FX-Parameter und Send-Busse werden im Code bearbeitet.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1.–8. Grid, Strudel-Codegen, Code-View, Sync, Kompatibilitäts-Erkennung, Velocity, Probability, Sub-Steps | ✅ (Sub-Steps über Auflösung) |
+| 9. Multi-Track-Waveform-View | teilweise (Pattern-Plot) |
+| 10.–13. Mixer, Bus-FX, Master-FX, Swing/Humanize | ✅ |
+| 14. MIDI-Sync und -Trigger | teilweise: MIDI-Pads (GM) triggern Voices, Pattern-Events gehen an MIDI-Out; MIDI-Clock offen |
+| 15. Pattern-Import (MIDI, Strudel-Snippets) | ✅ MIDI-Import mit Voice-Zuordnung; Strudel-Snippets per Code-View |
 
 ## Implementierungs-Reihenfolge
 

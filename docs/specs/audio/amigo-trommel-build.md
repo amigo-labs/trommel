@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel-build
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # amigo-trommel-build
@@ -431,6 +431,34 @@ pattern_engine.start_pattern("combat", &[("intensity", 0.5.into())])?;
 ```
 
 Details in der amigo-engine-Audio-Spec.
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+- **Crate:** `packages/amigo-trommel-build` (Rust, Binary `amigo-trommel-build`, Workspace-Mitglied). `swc_core` entfernt TypeScript-Syntax, `rquickjs` (QuickJS-NG) wertet die Module aus.
+- **Runtime in QuickJS:** `@amigo/trommel` und `@strudel/*` werden auf ein eingebettetes Bundle aufgelöst (`js/trommel-core.js`, gebaut aus dem WASM-freien Einstieg `@amigo/trommel/core` plus Strudel per `pnpm --filter @amigo/trommel bundle:core`). Das Bundle ist eingecheckt, damit der Rust-Build kein Node braucht; CI prüft, dass es aktuell ist. Andere Bare-Imports (npm-Pakete) sind in Phase 1 nicht auflösbar.
+- **Config:** `trommel.config.ts` ist optional (`defineConfig` aus `@amigo/trommel/core`). Default-Name = Verzeichnisname ohne `.trommel`. Zusätzlich `patterns.cycles` (Zahl oder pro Pattern): so viele Cycles werden für statische Patterns gerendert, Default 4.
+- **Auto-Strategie:** Dynamic, sobald der Pattern-Code Zufall oder Live-Logik enthält (`degrade`, `sometimes`, `often`, `rarely`, `almost*`, `choose`, `rand`, `perlin`, `shuffle`, `scramble`, `Math.random`, … oder `?`/`|` in String-Literalen); sonst Static. Priorität: CLI-Flag > `patterns.strategy` > `defaultStrategy` > Auto.
+- **Pre-Rendering:** `render_deterministic` mit Sinc-Interpolation, Pattern-Tempo und Pattern-Mixer. Gerendert werden zwei Durchläufe, ausgegeben wird der zweite, damit FX-Tails vom Ende in den Anfang laufen und der Loop nahtlos ist. Der SHA-256 der Datei steht im Manifest; CI prüft ihn plattformübergreifend.
+- **Audio-Format:** Phase-1-MVP schreibt **WAV (16 Bit)**; Default ist deshalb `wav`. Opus/OGG-Encoding ist offen, weil dafür ein nativer Encoder (libopus/libvorbis via FFI) nötig ist; `--audio-format opus|ogg` bricht mit einer klaren Meldung ab.
+- **Dynamic-Patterns:** Alle transpilierten Projektmodule unter `voices/` und `patterns/` liegen unter `modules/` (Pfade wie im Projekt, `.ts` → `.js`). `patterns/dynamic/<name>.js` re-exportiert das Pattern-Modul; `<name>.json` enthält Entry, Tempo, referenzierte Voices und den Mixer. Der Engine-Resolver muss relative Imports ohne Endung auf `.js`/`/index.js` auflösen.
+- **Samples** werden unverändert kopiert und per SHA-256 dedupliziert (keine Format-Konvertierung im MVP). Voice-JSONs im Bundle verweisen auf `samples/<datei>`.
+- **Manifest** folgt der Spec (snake_case), ergänzt um `hash`, `tempo`, `cycles`, `loop` bei Patterns und `hash` bei Samples.
+- **Validate** prüft Auswertung, Schema (über `amigo-audio-core`), Sample-Existenz, doppelte Voice-Ids, unbekannte Sounds (Warnung) und ungenutzte Voices (Warnung, Fehler mit `--strict`). Der TypeScript-Typecheck (`tsc --noEmit`) läuft im Projekt selbst bzw. in CI, nicht im CLI.
+- **Watch** baut bei jeder Änderung (entprellt, 250 ms) vollständig neu; inkrementelle Rebuilds sind offen.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1.–5. CLI, Config, TS via swc_core, Auswertung via rquickjs, Voice-JSON | ✅ |
+| 6. Sample-Discovery und -Kopie | ✅ |
+| 7. Sample-Format-Konvertierung (Opus) | offen |
+| 8. Sample-Deduplizierung | ✅ |
+| 9.–11. Dynamic-/Static-Strategie, Auto-Detection | ✅ |
+| 12.–13. Manifest, Bundle-Validierung | ✅ |
+| 14. Watch-Mode | ✅ (ohne inkrementellen Rebuild) |
+| 15.–16. Render-/Validate-Modus | ✅ |
+| 17. Determinismus-Tests in CI | ✅ |
 
 ## Implementierungs-Reihenfolge
 

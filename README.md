@@ -13,4 +13,36 @@
 </p>
 <!-- /amigo-labs header -->
 
-Game audio authoring: sample-based voices, Strudel patterns and engine integration for the Amigo Engine. In planning; the specs start at [`docs/specs/audio/_index.md`](docs/specs/audio/_index.md).
+Game audio authoring: sample-based voices, Strudel patterns and engine integration for the Amigo Engine. The specs start at [`docs/specs/audio/_index.md`](docs/specs/audio/_index.md); implementation is in progress (see each spec's "Implementierungsstand").
+
+## Repository
+
+| Path | What |
+|---|---|
+| `crates/amigo-audio-core` | Rust DSP and voice runtime (native + WASM) |
+| `packages/amigo-trommel-runtime` | `@amigo/trommel`: voice API, engine bridges (AudioWorklet, QuickJS) |
+| `crates/amigo-trommel-js` | Embedded QuickJS-NG host (runtime bundle, native engine bridge) |
+| `crates/amigo-trommel-player` | Loads and plays `.trommel` bundles (engine integration) |
+| `packages/amigo-trommel-build` | `amigo-trommel-build` CLI (bundle build, pre-rendering) |
+| `apps/amigo-trommel` | Editor (Svelte 5, Vite; PWA and Tauri v2 desktop shell) |
+| `examples/demo.trommel` | Example project |
+
+## Development
+
+Requirements: Rust (pinned in `rust-toolchain.toml`, with the `wasm32-unknown-unknown` target), Node 22, pnpm 10 and `wasm-bindgen-cli` matching the `wasm-bindgen` version in `Cargo.lock`.
+
+```sh
+cargo test --workspace            # Rust tests, including determinism hashes
+pnpm install
+pnpm build:wasm                   # amigo-audio-core → WASM + JS glue
+pnpm build && pnpm test           # TypeScript packages and editor
+pnpm --filter amigo-trommel dev   # editor at http://localhost:5173
+cargo run -p amigo-trommel-build -- build examples/demo.trommel   # .trommel bundle
+cargo bench -p amigo-audio-core   # performance targets
+```
+
+The desktop shell (`apps/amigo-trommel/src-tauri`) needs the Tauri v2 system libraries (e.g. `libwebkit2gtk-4.1-dev` on Linux) and runs with `pnpm --filter amigo-trommel tauri dev`.
+
+## License
+
+AGPL-3.0-or-later (see [LICENSE](LICENSE)). Trommel uses [Strudel](https://strudel.cc), which is AGPL-3.0-or-later as well.

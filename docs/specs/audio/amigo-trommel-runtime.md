@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel-runtime
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # amigo-trommel-runtime
@@ -451,6 +451,83 @@ export class AudioEngineError extends Error {
   // ...
 }
 ```
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+### Paket
+
+- npm-Name `@amigo/trommel`, Verzeichnis `packages/amigo-trommel-runtime`. Build mit SWC (`swc src -d dist`), Typ-Deklarationen per `tsc --emitDeclarationOnly`, Tests mit Vitest.
+- Die WASM-Glue (`wasm-bindgen --target web`) wird per `pnpm build:wasm` nach `src/wasm/` erzeugt (nicht eingecheckt) und mit ins Paket kopiert. `wasm-bindgen-cli` muss zur `wasm-bindgen`-Version in `Cargo.lock` passen.
+
+### Builder und JSON
+
+- Alle Builder (`sample`, `envelope`, `lfo`, `filter`, `distortion`, …) erzeugen **reine Daten mit ausgefüllten Defaults** und validieren Wertebereiche (Fehler: `VoiceDefinitionError` mit Pfad, z. B. `source.detune`).
+- Tagged Unions nutzen `kind` (siehe `amigo-audio-core.md`, „Voice-JSON-Format"). `filter` ist kein Union-Typ und hat nur `type`.
+- Defaults für Parameter, die die Spec nicht als optional markiert, aber in Beispielen weglässt: `distortion.type = 'soft'`, `distortion.mix = 1`, `reverb = { type: 'plate', size: 0.5, decay: 1.5, mix: 0.3 }`, `bitcrusher.mix = 1`, `eq3.lowFreq = 250`, `eq3.highFreq = 4000`, `filter.cutoff = 20000`, `filter.resonance = 0`.
+- `defineVoice` lässt leere Sektionen weg und setzt `polyphony` immer (Default `'mono'`).
+
+### `Voice`, `trigger()` und `release()`
+
+- Der Spec-Typ `VoiceTriggerNode` war nicht definiert. Umsetzung: `voice.trigger(params)` triggert die Voice **auf der Engine, in die sie geladen wurde**, und liefert ein Handle `{ voiceId, instanceId, release(), stop(), setParam(name, value) }`.
+- `engine.loadVoice(id, voice)` bindet ein `Voice`-Objekt an Engine und Id (`__voiceId` ist vorher `''`). `voice.trigger()` vor dem Laden wirft `AudioEngineError`.
+- `voice.release()` released alle über dieses Voice-Objekt getriggerten, noch bekannten Instanzen.
+
+### Engine-API
+
+- `trigger(voiceId, params?, time?)` und `release(instanceId, time?)` haben einen optionalen `time`-Parameter (Engine-Uhr in Sekunden, `engine.currentTime` = `AudioContext.currentTime`) für sample-genaues Scheduling aus Strudel.
+- Zusätzlich: `loadSample(key, bytes)` (Sample-Key = `file` der Sample-Source), `stop`, `stopAll`, `setTrack(trackId, { gain, pan, mute, solo })`, `setMasterGain`, `onMeter(listener)` (Peak-Level und Instanzzahl, ~30 Hz) und `close()`.
+- Instance-Ids sind JS-Zahlen und werden im Main-Thread vergeben.
+
+### AudioWorklet
+
+- Der Main-Thread kompiliert das WASM-Modul und übergibt es per `processorOptions.module`; der Processor ruft `initSync({ module })`.
+- Weil manchen Browsern `TextEncoder`/`TextDecoder` im `AudioWorkletGlobalScope` fehlen, installiert der Processor vor dem Glue-Import ein UTF-8-Polyfill.
+- Nachrichten-Protokoll: `engine-bridge/protocol.ts` (`load_sample`, `load_voice`, `trigger`, `release`, `stop`, `stop_all`, `set_param`, `set_track`, `set_master_gain`; Antworten `ready`, `ack`, `error`, `meter`). Die Logik steckt in `WorkletCore`, damit sie in Node mit echtem WASM testbar ist.
+- Bundler binden den Processor über `@amigo/trommel/worklet` ein (z. B. Vite `?worker&url`) und übergeben die URL als `workletUrl`.
+
+### Native Bridge
+
+`globalThis.__trommel_native__` (`TrommelNativeBridge` in `engine-bridge/native.ts`): `sampleRate`, `currentTime()`, `loadSample(key, bytes)`, `loadVoice(id, json)`, `unloadVoice`, `trigger(voiceId, paramsJson, time) → id` (`time < 0` = sofort), `release(id, time)`, `stop`, `stopAll`, `setInstanceParam(id, name, valueJson)`, `setTrack(trackId, json)`, `setMasterGain`, optional `meter() → json`.
+
+### Strudel-Integration (Phase-6-Annahmen)
+
+- Strudel (`@strudel/core`, `@strudel/mini`, AGPL-3.0-or-later) wird direkt verwendet; amigo-trommel ist deshalb ebenfalls AGPL-3.0-or-later. `initStrudel()` aktiviert Mini-Notation für Strings (`miniAllStrings()`).
+- Strudel bringt keine TypeScript-Typen mit. `@amigo/trommel` liefert Deklarationen für die gängige API (`stack`, `s`, `note`, `.gain`, `.slow`, `.every`, …) aus, damit Pattern-Dateien im Strict-Mode type-checken.
+- Statt des im Spec-Sketch gezeigten `evalScope`/`initAudio` (Strudels eigener Audio-Output) fragt die Runtime Patterns direkt per `pattern.queryArc()` ab und erzeugt daraus Trigger (`queryEvents`). Strudels Web-Audio-Ausgabe wird nicht verwendet.
+- **Zeit:** Ein Strudel-Cycle ist ein 4/4-Takt: `cps = tempo / 240` (120 BPM = Strudels Default 0,5 cps).
+- **Hap → Voice:** `s`/`sound` wird zuerst als Voice-Id gesucht, dann über die Aliases (`bd`, `sd`, `hh`, `oh`, `cp`, `rim`, `lt`, `mt`, `ht`, `cr`, `rd`, `cb`). `gain × velocity` → `velocity`, Strudel-`pan` (0..1) → −1..1, `note` → `pitch = note − rootNote` der Voice. Controls, die als `externalParams` der Voice deklariert sind, werden durchgereicht. `n` wird ignoriert. Unbekannte Sounds werden übersprungen und gemeldet.
+- Die Länge eines Haps wird als Release-Zeitpunkt geplant (wirkt nur bei Voices mit Envelope oder Loop).
+- `definePattern({ pattern, tempo, mixer, swing, humanize })`; `export default stack(...)` ohne `definePattern` ist ebenfalls erlaubt (Tempo 120).
+- **Swing** (0..1) verzögert Off-Beat-Sechzehntel um bis zu ein Drittel einer Sechzehntel (1 = Triolen-Feel). **Humanize** (ms) ist deterministisch (Hash der Position), damit Pre-Renders reproduzierbar bleiben.
+- `PatternPlayer` plant im Control-Thread mit Lookahead (Default 100 ms, alle 25 ms) sample-genau über `engine.trigger(…, time)`. `update()` tauscht Pattern/Tempo live und behält die Position.
+- Variante 1 aus `pattern-mode.md` (`stack(kick.trigger())`) wird nicht unterstützt, weil `trigger()` sofort auslöst und kein Pattern liefert; Voices werden in Patterns per `s("kick")` angesprochen.
+- Static-Pre-Evaluation: `patternToEventStream(def, pool, cycles)` liefert den JSON-Event-Stream aus `import-export-formats.md`.
+
+### MIDI (Phase-10-Annahmen)
+
+- `@amigo/trommel` exportiert die MIDI-API direkt (statt eines Unterpfads `@amigo/trommel/midi`): `createMidiInput`, `createMidiOutput`, `listMidiDevices` (Web MIDI; `MIDIAccess` injizierbar), `parseMidiFile`/`writeMidiFile` (SMF Format 0/1, Format 1 beim Schreiben, Track 0 = Tempo-Map), `patternToMidi`, `midiChannels`, `midiToStepTracks`, `stepTrackCode` und die GM-Drum-Tabellen.
+- **Export:** eine Spur pro Voice. Drum-Voices (Name oder Strudel-Alias in der GM-Tabelle, z. B. `kick` → 36, `snare` → 38, `hihat` → 42) auf Kanal 10, alle anderen auf eigenen Kanälen mit Note `rootNote + pitch`. Velocity = `velocity × 127`. CC-Export externer Parameter entfällt in Phase 1.
+- **Import:** Ein Takt (4 Viertel) = ein Strudel-Cycle; Noten werden auf 16tel quantisiert (Anzahl abweichender Noten wird gemeldet). Drum-Kanäle werden pro Notennummer (GM-Vorschlag) einer Voice zugeordnet, andere Kanäle als Ganzes; melodische Spuren werden zu `note("36 ~ 43 ~").s("bass")`. Mehrtaktige Imports erhalten `.slow(n)` und sind damit Code-only.
+- **MIDI-In im Editor:** Im Modus „In → Voice" spielt jede Note die gewählte Voice mit `pitch = note − rootNote`; im Modus „In → Pads" (und immer auf Kanal 10) lösen GM-Drum-Noten die passende Voice aus.
+- **MIDI-Out:** `PatternPlayer` meldet jedes geplante Event (`onEvent`); der Editor sendet es zeitgestempelt an den gewählten Ausgang. MIDI-Clock-Sync ist offen.
+- **Native (`midir`):** Die Rust-Seite folgt mit der Tauri-Shell; in der Runtime ist bisher nur Web MIDI implementiert.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1. Package-Setup | ✅ |
+| 2. Type-Definitionen | ✅ Voice, Engine (Pattern-Typen folgen mit Strudel) |
+| 3. `defineVoice()` mit Source, Modulation, Filter, FX | ✅ API und Validierung; DSP für Modulation/Filter/FX folgt in `amigo-audio-core` Phase 4 |
+| 4. Voice-Serialization | ✅ |
+| 5.–8. WebAudioEngine, WASM im Worklet, Voice-Loading/-Trigger via MessagePort | ✅ (Node-Tests mit echtem WASM, Browser-Test folgt mit dem Editor) |
+| 9.–11. Strudel-Integration, `definePattern()`, Pattern-Eval → Voice-Trigger | ✅ |
+| 12. NativeAudioEngine | ✅ TS-Seite und Rust-Seite (`crates/amigo-trommel-js`, `__trommel_native__` über rquickjs) |
+| 13. Tauri-Integration | offen (Tauri-Shell fehlt noch) |
+| 14. Audio-Analyse-API | ✅ (`analyzeAudio`, `analyzeBeats`, `analyzeOnsets`, `suggestLoopPoints`, `analyzeSilence`, `AnalysisClient` für Web Worker; Eingabe: kodierte Datei oder Mono-Samples) |
+| 15. MIDI-Integration | ✅ Web MIDI, SMF, Pattern-Export/-Import; native `midir`-Bridge offen |
+| 16. Static-Pattern-Pre-Evaluation | ✅ (`patternToEventStream`) |
+| übrige Schritte | offen |
 
 ## Implementierungs-Reihenfolge
 
