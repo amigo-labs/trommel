@@ -2,3 +2,4 @@
 node_modules/
 dist/
 *.tsbuildinfo
+packages/amigo-trommel-runtime/src/wasm/

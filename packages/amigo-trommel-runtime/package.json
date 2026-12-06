@@ -1,0 +1,32 @@
+{
+  "name": "@amigo/trommel",
+  "version": "0.1.0",
+  "description": "amigo-trommel runtime: voice definitions, pattern evaluation and the audio engine bridge",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./worklet": "./dist/engine-bridge/worklet/processor.js",
+    "./wasm": "./dist/wasm/amigo_audio_core_bg.wasm"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "build": "swc src -d dist --strip-leading-paths --copy-files --ignore \"**/*.d.ts\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@swc/cli": "^0.8.2",
+    "@swc/core": "^1.16.0",
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
