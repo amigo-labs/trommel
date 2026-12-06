@@ -14,7 +14,7 @@ import {
   type VoiceDefinition,
 } from '@amigo/trommel';
 import { getAnalysis, getEngine, resumeAudio } from '../audio/engine.js';
-import { updateVoiceSource, voiceFile } from './codegen.js';
+import { updateVoiceSource, voiceFile } from '@amigo/trommel';
 import { type ProjectFs, walkFiles } from './fs.js';
 import { ModuleLoader } from './modules.js';
 import { dirname, join, relative } from './paths.js';

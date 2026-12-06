@@ -13,7 +13,7 @@ import {
   replaceTrack,
   setPatternMixer,
   setPatternNumber,
-} from './source.js';
+} from '@amigo/trommel';
 
 const transpile: Transpile = async (source, filename) => transformSync(source, { ...SWC_OPTIONS, filename }).code;
 

@@ -73,3 +73,4 @@ export {
 export { AnalysisClient, type AnalysisRequest, type AnalysisResponse } from './analysis/client.js';
 
 export * from './midi/index.js';
+export * from './codegen/index.js';
