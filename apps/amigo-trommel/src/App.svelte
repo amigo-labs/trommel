@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { app } from './lib/project/app-state.svelte.js';
-  import { BrowserProjectFs, fetchProject } from './lib/project/fs.js';
+  import { BrowserProjectFs, TauriProjectFs, fetchProject, isTauri } from './lib/project/fs.js';
   import VoiceBrowser from './lib/components/VoiceBrowser.svelte';
   import VoiceEditor from './lib/components/VoiceEditor.svelte';
   import Transport from './lib/components/Transport.svelte';
@@ -23,11 +23,12 @@
     mode = next;
   }
 
-  const canOpenFolder = BrowserProjectFs.isSupported();
+  const canOpenFolder = isTauri() || BrowserProjectFs.isSupported();
 
   async function openFolder() {
     try {
-      const fs = await BrowserProjectFs.pick();
+      const fs = isTauri() ? await TauriProjectFs.pick() : await BrowserProjectFs.pick();
+      if (!fs) return;
       await openProjectReset();
       await app.openProject(fs);
     } catch (err) {

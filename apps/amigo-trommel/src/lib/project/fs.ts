@@ -189,3 +189,53 @@ export class BrowserProjectFs implements ProjectFs {
     await writable.close();
   }
 }
+
+// ------------------------------------------------------------------ Tauri
+
+type Invoke = <T>(cmd: string, args?: unknown, options?: { headers: Record<string, string> }) => Promise<T>;
+
+/** Whether the editor runs inside the Tauri desktop shell. */
+export function isTauri(): boolean {
+  return typeof (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ === 'object';
+}
+
+/** Project folder opened via the desktop shell's native commands. */
+export class TauriProjectFs implements ProjectFs {
+  readonly writable = true;
+
+  private constructor(
+    readonly name: string,
+    private readonly invoke: Invoke,
+  ) {}
+
+  /** Shows the native folder picker; `undefined` when cancelled. */
+  static async pick(): Promise<TauriProjectFs | undefined> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const opened = await invoke<{ name: string } | null>('open_project');
+    return opened ? new TauriProjectFs(opened.name, invoke as Invoke) : undefined;
+  }
+
+  list(dir: string): Promise<FsEntry[]> {
+    return this.invoke<FsEntry[]>('project_list', { dir: normalize(dir) });
+  }
+
+  exists(path: string): Promise<boolean> {
+    return this.invoke<boolean>('project_exists', { path: normalize(path) });
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
+    return new Uint8Array(await this.invoke<ArrayBuffer>('project_read', { path: normalize(path) }));
+  }
+
+  async readText(path: string): Promise<string> {
+    return new TextDecoder().decode(await this.readBytes(path));
+  }
+
+  writeText(path: string, text: string): Promise<void> {
+    return this.writeBytes(path, new TextEncoder().encode(text));
+  }
+
+  writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+    return this.invoke<void>('project_write', bytes, { headers: { 'x-trommel-path': normalize(path) } });
+  }
+}
