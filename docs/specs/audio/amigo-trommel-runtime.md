@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel-runtime
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # amigo-trommel-runtime
@@ -451,6 +451,55 @@ export class AudioEngineError extends Error {
   // ...
 }
 ```
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+### Paket
+
+- npm-Name `@amigo/trommel`, Verzeichnis `packages/amigo-trommel-runtime`. Build mit SWC (`swc src -d dist`), Typ-Deklarationen per `tsc --emitDeclarationOnly`, Tests mit Vitest.
+- Die WASM-Glue (`wasm-bindgen --target web`) wird per `pnpm build:wasm` nach `src/wasm/` erzeugt (nicht eingecheckt) und mit ins Paket kopiert. `wasm-bindgen-cli` muss zur `wasm-bindgen`-Version in `Cargo.lock` passen.
+
+### Builder und JSON
+
+- Alle Builder (`sample`, `envelope`, `lfo`, `filter`, `distortion`, …) erzeugen **reine Daten mit ausgefüllten Defaults** und validieren Wertebereiche (Fehler: `VoiceDefinitionError` mit Pfad, z. B. `source.detune`).
+- Tagged Unions nutzen `kind` (siehe `amigo-audio-core.md`, „Voice-JSON-Format"). `filter` ist kein Union-Typ und hat nur `type`.
+- Defaults für Parameter, die die Spec nicht als optional markiert, aber in Beispielen weglässt: `distortion.type = 'soft'`, `distortion.mix = 1`, `reverb = { type: 'plate', size: 0.5, decay: 1.5, mix: 0.3 }`, `bitcrusher.mix = 1`, `eq3.lowFreq = 250`, `eq3.highFreq = 4000`, `filter.cutoff = 20000`, `filter.resonance = 0`.
+- `defineVoice` lässt leere Sektionen weg und setzt `polyphony` immer (Default `'mono'`).
+
+### `Voice`, `trigger()` und `release()`
+
+- Der Spec-Typ `VoiceTriggerNode` war nicht definiert. Umsetzung: `voice.trigger(params)` triggert die Voice **auf der Engine, in die sie geladen wurde**, und liefert ein Handle `{ voiceId, instanceId, release(), stop(), setParam(name, value) }`.
+- `engine.loadVoice(id, voice)` bindet ein `Voice`-Objekt an Engine und Id (`__voiceId` ist vorher `''`). `voice.trigger()` vor dem Laden wirft `AudioEngineError`.
+- `voice.release()` released alle über dieses Voice-Objekt getriggerten, noch bekannten Instanzen.
+
+### Engine-API
+
+- `trigger(voiceId, params?, time?)` und `release(instanceId, time?)` haben einen optionalen `time`-Parameter (Engine-Uhr in Sekunden, `engine.currentTime` = `AudioContext.currentTime`) für sample-genaues Scheduling aus Strudel.
+- Zusätzlich: `loadSample(key, bytes)` (Sample-Key = `file` der Sample-Source), `stop`, `stopAll`, `setTrack(trackId, { gain, pan, mute, solo })`, `setMasterGain`, `onMeter(listener)` (Peak-Level und Instanzzahl, ~30 Hz) und `close()`.
+- Instance-Ids sind JS-Zahlen und werden im Main-Thread vergeben.
+
+### AudioWorklet
+
+- Der Main-Thread kompiliert das WASM-Modul und übergibt es per `processorOptions.module`; der Processor ruft `initSync({ module })`.
+- Weil manchen Browsern `TextEncoder`/`TextDecoder` im `AudioWorkletGlobalScope` fehlen, installiert der Processor vor dem Glue-Import ein UTF-8-Polyfill.
+- Nachrichten-Protokoll: `engine-bridge/protocol.ts` (`load_sample`, `load_voice`, `trigger`, `release`, `stop`, `stop_all`, `set_param`, `set_track`, `set_master_gain`; Antworten `ready`, `ack`, `error`, `meter`). Die Logik steckt in `WorkletCore`, damit sie in Node mit echtem WASM testbar ist.
+- Bundler binden den Processor über `@amigo/trommel/worklet` ein (z. B. Vite `?worker&url`) und übergeben die URL als `workletUrl`.
+
+### Native Bridge
+
+`globalThis.__trommel_native__` (`TrommelNativeBridge` in `engine-bridge/native.ts`): `sampleRate`, `currentTime()`, `loadSample(key, bytes)`, `loadVoice(id, json)`, `unloadVoice`, `trigger(voiceId, paramsJson, time) → id` (`time < 0` = sofort), `release(id, time)`, `stop`, `stopAll`, `setInstanceParam(id, name, valueJson)`, `setTrack(trackId, json)`, `setMasterGain`, optional `meter() → json`.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1. Package-Setup | ✅ |
+| 2. Type-Definitionen | ✅ Voice, Engine (Pattern-Typen folgen mit Strudel) |
+| 3. `defineVoice()` mit Source, Modulation, Filter, FX | ✅ API und Validierung; DSP für Modulation/Filter/FX folgt in `amigo-audio-core` Phase 4 |
+| 4. Voice-Serialization | ✅ |
+| 5.–8. WebAudioEngine, WASM im Worklet, Voice-Loading/-Trigger via MessagePort | ✅ (Node-Tests mit echtem WASM, Browser-Test folgt mit dem Editor) |
+| 12. NativeAudioEngine (TS-Seite) | ✅; Rust-Seite (rquickjs) folgt mit Tauri |
+| übrige Schritte | offen |
 
 ## Implementierungs-Reihenfolge
 
