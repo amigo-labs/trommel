@@ -183,6 +183,7 @@ export default stack(
 
 ```
 my-game-audio.trommel/
+├── project.trommel          # Marker (JSON, siehe desktop-native.md)
 ├── trommel.config.ts        # Projekt-Config
 ├── voices/
 │   ├── drums/

@@ -9,6 +9,7 @@
 pub mod bundle;
 pub mod compile;
 pub mod error;
+pub mod marker;
 pub mod project;
 pub mod render;
 pub mod watch;
