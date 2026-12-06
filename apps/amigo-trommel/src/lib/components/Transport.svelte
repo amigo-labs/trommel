@@ -48,6 +48,9 @@
       oninput={(e) => app.setMasterGain(Number(e.currentTarget.value))} />
     <code>{Number.isFinite(gainDb) ? gainDb.toFixed(1) : '-∞'} dB</code>
   </label>
+  {#if app.audioDeviceError}
+    <span class="device-error" title={app.audioDeviceError} data-testid="audio-device-error">Kein Audiogerät</span>
+  {/if}
   <span class="status" data-testid="status">{app.busy ? 'Lädt …' : app.status}</span>
 </footer>
 
@@ -59,6 +62,7 @@
   label input[type='range'] { width: 70px; }
   .num { width: 56px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: inherit; }
   .status { margin-left: auto; color: var(--muted); }
+  .device-error { color: #f38ba8; font-size: 12px; }
   select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; }
   .midi-error { color: var(--danger); font-size: 12px; }
 </style>

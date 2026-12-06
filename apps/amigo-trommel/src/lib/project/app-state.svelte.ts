@@ -3,6 +3,7 @@ import {
   computeSpectrogram,
   decodeAudio,
   encodeWav,
+  IpcAudioEngine,
   sliceInterleaved,
   sliceRanges,
   type FullAnalysis,
@@ -13,8 +14,8 @@ import {
   type SpectrogramData,
   type VoiceDefinition,
 } from '@amigo/trommel';
-import { getAnalysis, getEngine, resumeAudio } from '../audio/engine.js';
 import { updateVoiceSource, voiceFile } from '@amigo/trommel';
+import { getAnalysis, getEngine, resumeAudio } from '../audio/engine.js';
 import { type ProjectFs, walkFiles } from './fs.js';
 import { ModuleLoader } from './modules.js';
 import { dirname, join, relative } from './paths.js';
@@ -61,6 +62,8 @@ export class AppState {
   looping = $state(false);
   busy = $state(false);
   status = $state('');
+  /** Native output device problem (desktop app), e.g. no device. */
+  audioDeviceError = $state<string | null>(null);
 
   /** Editable copy of the selected voice's definition (file-relative paths). */
   draft = $state<VoiceDefinition | null>(null);
@@ -115,6 +118,12 @@ export class AppState {
     if (!this.#engine) {
       this.#engine = await getEngine();
       this.#engine.onMeter((m) => (this.meter = m));
+      if (this.#engine instanceof IpcAudioEngine) {
+        const e = this.#engine;
+        const show = () => (this.audioDeviceError = e.status.running ? null : (e.status.error ?? 'kein Audiogerät'));
+        show();
+        e.onStatus(show);
+      }
       this.#engine.setMasterGain(this.masterGain);
     }
     return this.#engine;
