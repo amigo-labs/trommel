@@ -522,7 +522,8 @@ export class AudioEngineError extends Error {
 | 4. Voice-Serialization | ✅ |
 | 5.–8. WebAudioEngine, WASM im Worklet, Voice-Loading/-Trigger via MessagePort | ✅ (Node-Tests mit echtem WASM, Browser-Test folgt mit dem Editor) |
 | 9.–11. Strudel-Integration, `definePattern()`, Pattern-Eval → Voice-Trigger | ✅ |
-| 12. NativeAudioEngine (TS-Seite) | ✅; Rust-Seite (rquickjs) folgt mit Tauri |
+| 12. NativeAudioEngine | ✅ TS-Seite und Rust-Seite (`crates/amigo-trommel-js`, `__trommel_native__` über rquickjs) |
+| 13. Tauri-Integration | offen (Tauri-Shell fehlt noch) |
 | 14. Audio-Analyse-API | ✅ (`analyzeAudio`, `analyzeBeats`, `analyzeOnsets`, `suggestLoopPoints`, `analyzeSilence`, `AnalysisClient` für Web Worker; Eingabe: kodierte Datei oder Mono-Samples) |
 | 15. MIDI-Integration | ✅ Web MIDI, SMF, Pattern-Export/-Import; native `midir`-Bridge offen |
 | 16. Static-Pattern-Pre-Evaluation | ✅ (`patternToEventStream`) |

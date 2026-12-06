@@ -341,6 +341,15 @@ audio.stop_pattern("combat-beat");
 
 **Details:** Erweiterung der amigo-engine-Audio-Spec (separate Spec-Datei in der Engine).
 
+### Implementierungsstand Engine-Integration (Phase 11)
+
+Die amigo-engine liegt in einem eigenen Repository. Dieses Repository liefert die Bausteine, die die Engine einbindet:
+
+- **`crates/amigo-trommel-player`:** `Bundle::load` (Manifest, Voices) und `AudioBundle` mit `play`, `play_with`, `start_pattern`, `stop_pattern`, `process` (Aufruf aus dem Audio-Callback). Statische Patterns laufen als geloopte Voice (`__pattern:<name>`, Track-Gain gleicht das −3-dB-Pan-Gesetz aus), dynamische Patterns werden pro Block mit 50 ms Lookahead über QuickJS abgefragt und sample-genau geplant. `eval_js` führt Engine-Skripte mit gebundener Native-Bridge aus.
+- **`crates/amigo-trommel-js`:** gemeinsamer QuickJS-NG-Host (rquickjs) für Build-Tool und Player: Modul-Loader, eingebettetes Runtime-Bundle und `globalThis.__trommel_native__`, die native Seite von `NativeAudioEngine`.
+- Abweichend vom Beispiel heißt der Einstieg `amigo_trommel_player::AudioBundle` (nicht `amigo_audio::Bundle`); die Engine kann ihn unter eigenem Namen re-exportieren. Pattern-Parameter (`start_pattern("combat", &[("intensity", …)])`) sind in Phase 1 nicht vorgesehen, weil Patterns keine externen Parameter deklarieren können.
+- Offen: die eigentliche Einbindung in der amigo-engine (anderes Repository) und die Audio-Thread-Trennung (QuickJS-Abfragen sollten dort auf einem Control-Thread laufen).
+
 ## Spec-Verzeichnis-Übersicht
 
 Diese Hauptspec wird ergänzt durch:

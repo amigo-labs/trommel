@@ -540,7 +540,7 @@ Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch":
 | 14. Audio-Analyse | ✅ (siehe `audio-analysis.md`) |
 | 15. Determinismus-Test-Suite | ✅ (Kick, Pattern, volle DSP-Kette mit Sinc) |
 | 16. Performance-Benchmarks | offen (Phase 12) |
-| 17. Native-API für Engine | offen (Phase 11) |
+| 17. Native-API für Engine | ✅ (Crate-Root-Re-Exports; Bundle-Wiedergabe in `crates/amigo-trommel-player`) |
 
 ## Implementierungs-Reihenfolge
 
