@@ -175,6 +175,28 @@ fn render_full_chain() {
     check("full_chain", &out);
 }
 
+/// Analysis results (serialized) must match bit for bit as well.
+#[test]
+fn analyze_sample() {
+    let mut e = engine(44_100);
+    let events: Vec<RenderEvent> = (0..16)
+        .map(|i| {
+            event(
+                f64::from(i) * 0.25,
+                if i % 2 == 0 { "kick" } else { "snare" },
+                VoiceParams::default(),
+            )
+        })
+        .collect();
+    let out = render_deterministic(&mut e, &events, 4.0).unwrap();
+    let mono: Vec<f32> = out.chunks(2).map(|f| (f[0] + f[1]) * 0.5).collect();
+    let analysis = amigo_audio_core::analysis::analyze_all(&mono, 44_100);
+    assert!((analysis.beats.bpm - 240.0).abs() < 2.0 || (analysis.beats.bpm - 120.0).abs() < 2.0);
+    let json = serde_json::to_string(&analysis).unwrap();
+    let bytes: Vec<f32> = json.bytes().map(f32::from).collect();
+    check("analysis", &bytes);
+}
+
 #[test]
 fn render_twice_is_identical() {
     let events = [event(0.01, "kick", VoiceParams::default())];

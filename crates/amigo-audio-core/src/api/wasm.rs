@@ -302,3 +302,39 @@ pub fn filter_response(
         .map(|&f| config.magnitude(f, sample_rate))
         .collect())
 }
+
+/// Runs beat, onset, loop and silence analysis on mono samples; returns
+/// the `FullAnalysis` as JSON (camelCase).
+#[wasm_bindgen]
+pub fn analyze_audio(samples: &[f32], sample_rate: u32) -> String {
+    serde_json::to_string(&crate::analysis::analyze_all(samples, sample_rate))
+        .expect("analysis serializes")
+}
+
+/// Loop suggestions with a known BPM (`bpm <= 0` = unknown), as JSON.
+#[wasm_bindgen]
+pub fn suggest_loops(samples: &[f32], sample_rate: u32, bpm: f32) -> String {
+    let bpm = (bpm > 0.0).then_some(bpm);
+    serde_json::to_string(&crate::analysis::suggest_loop_points(
+        samples,
+        sample_rate,
+        bpm,
+    ))
+    .expect("loop suggestions serialize")
+}
+
+/// Encodes interleaved samples as a 16-bit WAV file (e.g. for slices).
+#[wasm_bindgen]
+pub fn encode_wav16(
+    interleaved: &[f32],
+    channels: u16,
+    sample_rate: u32,
+) -> Result<Vec<u8>, JsValue> {
+    crate::sample::encode_wav(
+        interleaved,
+        channels,
+        sample_rate,
+        crate::sample::WavBitDepth::Int16,
+    )
+    .map_err(js_err)
+}
