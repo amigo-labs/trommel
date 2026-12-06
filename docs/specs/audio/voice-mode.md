@@ -457,12 +457,27 @@ Diese Features sind in Phase 1 *nicht* enthalten:
 
 - Import kopiert die Datei nach `samples/<gruppe>/` und erzeugt `voices/<gruppe>/<id>.ts` mit `defineVoice({ source: sample({ file }) })`. Gruppe = Ordner der aktuell gewählten Voice. Die Id wird aus dem Dateinamen in camelCase gebildet (`Kick 808.wav` → `kick808`), Kollisionen bekommen eine Zahl angehängt.
 
+### Editieren (Phase-5-Annahmen)
+
+- Jede Änderung im Editor wird validiert (`defineVoice`), sofort in die Engine geladen (hörbar ab dem nächsten Trigger) und nach 400 ms in die Voice-Datei geschrieben.
+- **Zurückschreiben:** Der Editor ersetzt nur das Argument von `export const <id> = defineVoice(…)` durch generierten Code mit Builder-Aufrufen (Default-Werte werden weggelassen) und ergänzt fehlende Imports aus `@amigo/trommel`. Kommentare, andere Imports und Exporte der Datei bleiben erhalten. Eigene Ausdrücke *innerhalb* des `defineVoice`-Arguments (z. B. Konstanten) werden dabei durch Literale ersetzt. Findet der Editor den Aufruf nicht, meldet er, dass die Datei von Hand bearbeitet werden muss.
+- **Labels:** Loop Start/End und Start-Offset werden als Labels angezeigt und sind Teil der Source (persistiert). Freie Marker (Doppelklick) sind nur Session-Zustand und werden nicht gespeichert, weil die Spec dafür kein Format definiert.
+- **Selection-Operationen** sind nicht-destruktiv: Auswahl abspielen, Auswahl → Loop-Region, Auswahl → Start-Offset.
+- **FX-Bypass** wird als optionales Feld `bypass: true` am FX-Slot gespeichert (`{ ...reverb(), bypass: true }`); die Engine überspringt den Effekt. Ein separater „Live-Preview-Toggle" pro Slot entfällt, weil jede Änderung ohnehin live wirkt.
+- `paramBindings` werden in Phase 1 als JSON bearbeitet.
+- Spektrogramm (STFT) und Filter-Frequenzgang werden in Rust berechnet (`computeSpectrogram`, `filterResponse`), nicht in JS.
+- Schreibgeschützte Projekte (Demo) können bearbeitet und angehört, aber nicht gespeichert werden.
+
 ## Implementierungsstand
 
 | Schritt | Stand |
 |---|---|
-| 1. Sample-Import + Basis-Playback | ✅ (Web-Editor: Projekt öffnen, Voice-Browser, Sample-Import, Waveform, Trigger, Loop, Output-Meter und Master-Gain) |
-| 2.–12. | offen |
+| 1. Sample-Import + Basis-Playback | ✅ (Web-Editor: Projekt öffnen, Voice-Browser, Sample-Import, Trigger, Loop, Output-Meter, Master-Gain) |
+| 2. Waveform/Spektrogramm-View mit Selection | ✅ inkl. Zoom |
+| 3.–9. Envelopes, Filter, FX, Externalized Parameters, Polyphonie, LFO, erweiterte FX | ✅ |
+| 10. Labels und Marker | ✅ (freie Marker nur in der Session) |
+| 11. Slice-Tools | offen (braucht Audio-Analyse, Phase 8) |
+| 12. MIDI-Integration | offen (Phase 10) |
 
 ## Implementierungs-Reihenfolge
 
