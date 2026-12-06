@@ -1,9 +1,9 @@
 ---
 title: amigo-audio-core
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # amigo-audio-core
@@ -428,6 +428,71 @@ Performance-Targets:
 - **SIMD-Optimierungen** für Realtime-Pfad
 - **GPU-Beschleunigte FFT** für Analyse (WebGPU)
 - **ML-Integration** für Drum-Transcription (via ONNX Runtime)
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+Kleine Lücken der Spec, die bei der Implementation mit folgenden Annahmen geschlossen wurden:
+
+### Voice-JSON-Format
+
+Die JSON-Form einer `VoiceDefinition` entspricht 1:1 dem, was `defineVoice()` in `amigo-trommel-runtime` erzeugt (`JSON.stringify`):
+
+- Keys sind **camelCase** (`externalParams`, `rootNote`, `loopStart`, …). Rust nutzt `#[serde(rename_all = "camelCase")]`.
+- Tagged Unions (Source, später Modulation-Slots und FX) nutzen den Diskriminator **`kind`**, weil `type` bereits als Parameter-Name belegt ist (`filter.type`, `distortion.type`, `reverb.type`).
+- Zeiten (`startOffset`, `loopStart`, `loopEnd`) sind **Sekunden**. Frame-Angaben werden in Phase 1 nicht unterstützt.
+- `detune` ist in Cents, `rootNote` ein Notenname (`"C4"`) oder eine MIDI-Nummer.
+- `polyphony` ist `"mono"` oder `{ "poly": n, "stealing": "oldest" | "quietest" | "similar" }`, Default `"mono"`.
+
+```json
+{
+  "source": { "kind": "sample", "file": "../samples/kick-808.wav", "rootNote": "C2",
+              "loop": false, "startOffset": 0, "reverse": false, "detune": 0 },
+  "externalParams": ["pitch", "punch"],
+  "polyphony": "mono"
+}
+```
+
+Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch": 0.5 }`. Alle Keys außer `pitch`/`velocity`/`pan` landen in `VoiceParams::external`.
+
+### Samples
+
+- Das `file`-Feld einer Sample-Source ist ein **Sample-Key**. Der Host lädt die Sample-Daten vorher per `AudioEngine::load_sample(key, Sample)` bzw. `load_sample_bytes(key, bytes)` (WASM: `load_sample`), denn im AudioWorklet gibt es kein Dateisystem. `load_voice` schlägt mit `MissingSample` fehl, wenn das Sample fehlt.
+- Weicht die Sample-Rate eines Samples von der Engine-Rate ab, wird beim Abspielen resampelt.
+
+### Output-Format
+
+- `AudioEngine::process(&mut [f32])` rendert **interleaved Stereo** (L, R, L, R, …), wie im Pre-Render-Pseudo-Code von `amigo-trommel-build.md`. Für AudioWorklets gibt es zusätzlich `process_planar(left, right)`.
+- Größere Buffer als `buffer_size` werden intern in Blöcke geteilt.
+
+### Mixer-Routing
+
+- Jede geladene Voice bekommt automatisch einen Mixer-Track mit ihrem Namen (`TrackId` = Voice-Id). Das passt zu `definePattern({ mixer: { tracks: { kick: … } } })`.
+- Track-Pan ist eine Balance (Mitte = unity), Voice-Pan ist Constant-Power (Mitte = −3 dB).
+
+### Triggering und Timing
+
+- `trigger` gibt `Result<InstanceId>` zurück (Fehler bei unbekannter Voice). Zusätzlich `trigger_with_id`, weil die Web-Bridge Instance-Ids im Main-Thread vergibt.
+- Sample-genaues Scheduling: `schedule_trigger(frame, …)`, `schedule_release(frame, id)` auf der Engine-Timeline (`current_frame()`).
+- `release` ohne Amp-Envelope: Loop-Samples blenden in 5 ms aus, One-Shot-Samples spielen zu Ende. `stop` und Voice-Stealing nutzen einen 2-ms-Declick-Fade.
+- Im WASM-API werden Instance-Ids und Frames als `f64` übergeben (exakt bis 2^53), damit JS kein `BigInt` braucht.
+
+### Determinismus
+
+- Alle transzendenten Funktionen laufen über `amigo_audio_core::math` (pure-Rust `libm`), nicht über `std`, weil die Plattform-libm im letzten Bit abweichen kann.
+- Der Hash-Test (`tests/determinism.rs`) hasht die `f32`-Ausgabe (Little Endian) mit SHA-256. Referenz-Hashes liegen in `tests/fixtures/expected_*_hash.txt` und werden mit `TROMMEL_BLESS=1` neu erzeugt.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1. Crate-Setup, Module-Struktur, Plattform-Targets | ✅ (native + `wasm32-unknown-unknown` in CI) |
+| 2. Sample-Decoding via symphonia | ✅ WAV, FLAC, AIFF, OGG Vorbis, MP3 |
+| 3. Basis-Sample-Player | ✅ inkl. Loop, Reverse, Start-Offset, lineare Interpolation |
+| 4. WASM-Bindings | ✅ Rust-Seite (`--features wasm`); AudioWorklet-Integration folgt mit `amigo-trommel-runtime` |
+| 8. Voice-Definition und VoiceManager | ✅ Basis (Polyphonie, Stealing) |
+| 10. Mixer (Tracks + Master) | ✅ Basis; Busse/Sends folgen mit Schritt 13 |
+| 15. Determinismus-Test-Suite | ✅ Basis (Hash-Tests auf Linux/Windows/macOS) |
+| übrige Schritte | offen |
 
 ## Implementierungs-Reihenfolge
 
