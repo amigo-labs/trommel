@@ -2,7 +2,6 @@
   "name": "@amigo/trommel",
   "version": "0.1.0",
   "description": "amigo-trommel runtime: voice definitions, pattern evaluation and the audio engine bridge",
-  "license": "MIT",
   "type": "module",
   "sideEffects": [
     "./dist/engine-bridge/worklet/polyfill.js",
@@ -31,5 +30,6 @@
     "@types/node": "^22.20.7",
     "typescript": "~5.9.3",
     "vitest": "^4.1.12"
-  }
+  },
+  "private": true
 }
