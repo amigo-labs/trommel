@@ -13,19 +13,23 @@ pub const INSTANCE_POOL_CAPACITY: usize = 512;
 ///
 /// Instances are kept in trigger order, so rendering and stealing are
 /// deterministic.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct VoiceManager {
     instances: Vec<VoiceInstance>,
-    output_rate: u32,
     next_order: u64,
 }
 
+impl Default for VoiceManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl VoiceManager {
-    /// Creates an empty manager for the given output rate.
-    pub fn new(output_rate: u32) -> Self {
+    /// Creates an empty manager.
+    pub fn new() -> Self {
         Self {
             instances: Vec::with_capacity(INSTANCE_POOL_CAPACITY),
-            output_rate,
             next_order: 0,
         }
     }
@@ -50,7 +54,7 @@ impl VoiceManager {
             let pitch = instance.params().pitch;
             let victim = self.pick_victim(&voice, stealing, pitch);
             match victim {
-                Some(index) => self.instances[index].stop(self.output_rate),
+                Some(index) => self.instances[index].stop(),
                 None => break,
             }
         }
@@ -82,33 +86,36 @@ impl VoiceManager {
 
     /// Note-off for an instance. Unknown ids are ignored.
     pub fn release(&mut self, id: InstanceId) {
-        let rate = self.output_rate;
         if let Some(i) = self.get_mut(id) {
-            i.release(rate);
+            i.release();
         }
     }
 
     /// Stops an instance. Unknown ids are ignored.
     pub fn stop(&mut self, id: InstanceId) {
-        let rate = self.output_rate;
         if let Some(i) = self.get_mut(id) {
-            i.stop(rate);
+            i.stop();
         }
     }
 
     /// Stops every instance of a voice.
     pub fn stop_voice(&mut self, voice: &str) {
-        let rate = self.output_rate;
         for i in self.instances.iter_mut().filter(|i| i.voice() == voice) {
-            i.stop(rate);
+            i.stop();
         }
     }
 
     /// Stops all instances.
     pub fn stop_all(&mut self) {
-        let rate = self.output_rate;
         for i in &mut self.instances {
-            i.stop(rate);
+            i.stop();
+        }
+    }
+
+    /// Propagates a tempo change to all instances.
+    pub fn set_tempo(&mut self, bpm: f32) {
+        for i in &mut self.instances {
+            i.set_tempo(bpm);
         }
     }
 

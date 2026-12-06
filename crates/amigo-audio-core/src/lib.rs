@@ -11,18 +11,21 @@
 //! bit-identical output on every platform.
 
 pub mod api;
-mod engine;
+pub(crate) mod engine;
 mod error;
+pub mod filter;
+pub mod fx;
 pub mod math;
 pub mod mixer;
+pub mod modulation;
 pub mod note;
 pub mod render;
 pub mod sample;
 pub mod voice;
 
-pub use engine::{AudioEngine, DEFAULT_BLOCK_SIZE};
+pub use engine::{AudioEngine, DEFAULT_BLOCK_SIZE, DEFAULT_TEMPO};
 pub use error::{EngineError, Result};
-pub use mixer::{Mixer, TrackId};
+pub use mixer::{BusId, Mixer, MixerConfig, TrackId};
 pub use note::NoteName;
 pub use sample::Sample;
 pub use voice::{

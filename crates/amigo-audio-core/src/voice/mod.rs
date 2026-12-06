@@ -6,9 +6,11 @@ mod manager;
 mod params;
 
 pub use definition::{
-    PolyphonyConfig, SampleSource, StealingStrategy, VoiceDefinition, VoiceSource,
+    ContinuousBinding, EnumBinding, LinearMap, ParamBinding, ParamMap, PolyphonyConfig,
+    STANDARD_PARAMS, SampleSource, StealingStrategy, VoiceDefinition, VoiceSource,
 };
-pub use instance::{InstanceState, VoiceInstance};
+pub(crate) use instance::InstanceContext;
+pub use instance::{CONTROL_BLOCK, InstanceState, VoiceInstance};
 pub use manager::VoiceManager;
 pub use params::{ParamValue, VoiceParams};
 

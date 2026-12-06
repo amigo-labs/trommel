@@ -4,10 +4,18 @@
 //! (camelCase keys, tagged unions use a `kind` discriminant). See
 //! `docs/specs/audio/amigo-audio-core.md`, section "Voice-JSON-Format".
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::NoteName;
+use crate::filter::FilterConfig;
+use crate::fx::FxConfig;
+use crate::modulation::{ModulationSlot, Target};
 use crate::{EngineError, Result};
+
+/// Parameters every voice understands without declaring them.
+pub const STANDARD_PARAMS: [&str; 3] = ["pitch", "velocity", "pan"];
 
 /// Complete description of a voice: `[Sample] → [Modulation] → [Filter] → [FX]`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15,9 +23,21 @@ use crate::{EngineError, Result};
 pub struct VoiceDefinition {
     /// Sound source.
     pub source: VoiceSource,
+    /// Modulation slots (envelopes, LFOs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modulation: Vec<ModulationSlot>,
+    /// The voice filter (absent = bypass).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<FilterConfig>,
+    /// Internal FX chain, applied in order after the filter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fx: Vec<FxConfig>,
     /// Names of parameters that may be set from outside at runtime.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub external_params: Vec<String>,
+    /// How external parameters map onto voice parameters.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub param_bindings: BTreeMap<String, ParamBinding>,
     /// Polyphony behaviour.
     #[serde(default)]
     pub polyphony: PolyphonyConfig,
@@ -28,7 +48,11 @@ impl VoiceDefinition {
     pub fn from_sample(file: impl Into<String>) -> Self {
         Self {
             source: VoiceSource::Sample(SampleSource::new(file)),
+            modulation: Vec::new(),
+            filter: None,
+            fx: Vec::new(),
             external_params: Vec::new(),
+            param_bindings: BTreeMap::new(),
             polyphony: PolyphonyConfig::default(),
         }
     }
@@ -71,13 +95,170 @@ impl VoiceDefinition {
         {
             return invalid("polyphony.poly must be >= 1".into());
         }
+        for (i, slot) in self.modulation.iter().enumerate() {
+            self.check_target(slot.target(), &format!("modulation[{i}]"))?;
+            let ok = match slot {
+                ModulationSlot::Envelope(e) => {
+                    [e.attack, e.decay, e.release]
+                        .iter()
+                        .all(|t| t.is_finite() && *t >= 0.0)
+                        && (0.0..=1.0).contains(&e.sustain)
+                        && e.amount.is_finite()
+                }
+                ModulationSlot::Lfo(l) => {
+                    l.rate.is_finite()
+                        && l.rate >= 0.0
+                        && l.amount.is_finite()
+                        && l.phase.is_finite()
+                }
+            };
+            if !ok {
+                return invalid(format!("modulation[{i}] has out-of-range values"));
+            }
+        }
+        if let Some(f) = &self.filter
+            && !(f.cutoff.is_finite()
+                && f.cutoff > 0.0
+                && (0.0..=1.0).contains(&f.resonance)
+                && (0.0..=1.0).contains(&f.drive))
+        {
+            return invalid("filter has out-of-range values".into());
+        }
+        for fx in &self.fx {
+            fx.validate()?;
+        }
+        for (name, binding) in &self.param_bindings {
+            if !self.external_params.contains(name) && !STANDARD_PARAMS.contains(&name.as_str()) {
+                return invalid(format!(
+                    "paramBindings.{name}: not declared in externalParams"
+                ));
+            }
+            match binding {
+                ParamBinding::Enum { values, bindings } => {
+                    for b in bindings {
+                        if !values.contains(&b.when) {
+                            return invalid(format!(
+                                "paramBindings.{name}: `{}` is not one of the values",
+                                b.when
+                            ));
+                        }
+                        for target in b.set.keys() {
+                            self.check_target(target, &format!("paramBindings.{name}"))?;
+                        }
+                    }
+                }
+                ParamBinding::Continuous { range, bindings } => {
+                    if !(range[0].is_finite() && range[1].is_finite() && range[1] > range[0]) {
+                        return invalid(format!("paramBindings.{name}: invalid range"));
+                    }
+                    for b in bindings {
+                        self.check_target(&b.target, &format!("paramBindings.{name}"))?;
+                    }
+                }
+            }
+        }
         Ok(())
+    }
+
+    fn check_target(&self, target: &str, path: &str) -> Result<()> {
+        match Target::parse(target) {
+            None => Err(EngineError::InvalidDefinition(format!(
+                "{path}: unknown target `{target}`"
+            ))),
+            Some(Target::Fx { kind, .. }) if !self.fx.iter().any(|f| f.kind() == kind) => {
+                Err(EngineError::InvalidDefinition(format!(
+                    "{path}: target `{target}` refers to a missing fx `{kind}`"
+                )))
+            }
+            Some(_) => Ok(()),
+        }
     }
 
     /// Key of the sample referenced by the source.
     pub fn sample_key(&self) -> &str {
         match &self.source {
             VoiceSource::Sample(s) => &s.file,
+        }
+    }
+}
+
+/// Mapping of an external parameter onto voice parameters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ParamBinding {
+    /// Discrete values, each setting target values.
+    Enum {
+        /// Allowed values.
+        values: Vec<String>,
+        /// Target values per enum value.
+        bindings: Vec<EnumBinding>,
+    },
+    /// Continuous value mapped onto targets.
+    Continuous {
+        /// Input range.
+        range: [f32; 2],
+        /// Target mappings.
+        bindings: Vec<ContinuousBinding>,
+    },
+}
+
+/// `{ when: "grass", set: { "filter.cutoff": 2000 } }`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnumBinding {
+    /// Enum value.
+    pub when: String,
+    /// Target → value.
+    pub set: BTreeMap<String, f32>,
+}
+
+/// `{ target: "filter.cutoff", map: { from: [0, 1], to: [500, 5000] } }`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContinuousBinding {
+    /// Target.
+    pub target: String,
+    /// Mapping.
+    pub map: ParamMap,
+}
+
+/// Mapping of a continuous parameter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ParamMap {
+    /// `"linear"`: the value normalised to `0..=1` over the range.
+    Named(LinearMap),
+    /// Linear map from one interval onto another (clamped).
+    Range {
+        /// Input interval.
+        from: [f32; 2],
+        /// Output interval.
+        to: [f32; 2],
+    },
+}
+
+/// The only named mapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinearMap {
+    /// Normalised linear mapping.
+    Linear,
+}
+
+impl ParamMap {
+    /// Maps `value` (within `range`) to the target value.
+    pub fn apply(&self, value: f32, range: [f32; 2]) -> f32 {
+        match self {
+            Self::Named(LinearMap::Linear) => {
+                ((value - range[0]) / (range[1] - range[0])).clamp(0.0, 1.0)
+            }
+            Self::Range { from, to } => {
+                let span = from[1] - from[0];
+                let t = if span == 0.0 {
+                    0.0
+                } else {
+                    ((value - from[0]) / span).clamp(0.0, 1.0)
+                };
+                to[0] + (to[1] - to[0]) * t
+            }
         }
     }
 }
@@ -247,6 +428,55 @@ mod tests {
         );
         let back = VoiceDefinition::from_json(&def.to_json()).unwrap();
         assert_eq!(back, def);
+    }
+
+    #[test]
+    fn parses_full_runtime_output() {
+        // Shape produced by defineVoice() in @amigo/trommel.
+        let json = r#"{
+            "source": {"kind":"sample","file":"kick.wav","rootNote":"C2","loop":false,"startOffset":0,"reverse":false,"detune":0},
+            "modulation": [
+                {"kind":"envelope","target":"amp","attack":0,"decay":0.3,"sustain":0,"release":0.1,"amount":1,"curve":"exp"},
+                {"kind":"lfo","target":"fx.delay.mix","waveform":"sine","rate":2,"amount":0.1,"phase":0,"sync":"free"}
+            ],
+            "filter": {"type":"lowpass","cutoff":800,"resonance":0.3,"drive":0},
+            "fx": [{"kind":"distortion","type":"soft","drive":0.2,"mix":1},
+                   {"kind":"delay","time":"1/8","feedback":0.3,"mix":0.2,"pingPong":false}],
+            "externalParams": ["surface","intensity"],
+            "paramBindings": {
+                "surface": {"type":"enum","values":["grass","stone"],
+                    "bindings":[{"when":"grass","set":{"filter.cutoff":2000}},{"when":"stone","set":{"filter.cutoff":4000}}]},
+                "intensity": {"type":"continuous","range":[0,1],
+                    "bindings":[{"target":"amp","map":"linear"},{"target":"filter.cutoff","map":{"from":[0,1],"to":[500,5000]}}]}
+            },
+            "polyphony": "mono"
+        }"#;
+        let def = VoiceDefinition::from_json(json).unwrap();
+        assert_eq!(def.modulation.len(), 2);
+        assert_eq!(def.fx.len(), 2);
+        assert_eq!(VoiceDefinition::from_json(&def.to_json()).unwrap(), def);
+        let ParamBinding::Continuous { bindings, range } = &def.param_bindings["intensity"] else {
+            panic!()
+        };
+        assert_eq!(bindings[1].map.apply(0.5, *range), 2750.0);
+        assert_eq!(bindings[0].map.apply(2.0, *range), 1.0);
+    }
+
+    #[test]
+    fn rejects_bad_targets_and_bindings() {
+        let base = r#""source":{"kind":"sample","file":"a.wav"}"#;
+        for extra in [
+            r#""modulation":[{"kind":"envelope","target":"brightness","attack":0,"decay":0,"sustain":0,"release":0}]"#,
+            r#""modulation":[{"kind":"lfo","target":"fx.reverb.mix","waveform":"sine","rate":1,"amount":1}]"#,
+            r#""modulation":[{"kind":"envelope","target":"amp","attack":-1,"decay":0,"sustain":0,"release":0}]"#,
+            r#""paramBindings":{"punch":{"type":"continuous","range":[0,1],"bindings":[]}}"#,
+            r#""externalParams":["s"],"paramBindings":{"s":{"type":"enum","values":["a"],"bindings":[{"when":"b","set":{}}]}}"#,
+            r#""filter":{"type":"lowpass","cutoff":800,"resonance":3}"#,
+            r#""fx":[{"kind":"distortion","drive":5}]"#,
+        ] {
+            let json = format!("{{{base},{extra}}}");
+            assert!(VoiceDefinition::from_json(&json).is_err(), "{extra}");
+        }
     }
 
     #[test]

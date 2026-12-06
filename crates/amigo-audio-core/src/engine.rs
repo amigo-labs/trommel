@@ -3,14 +3,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::sample::{Sample, decode};
+use crate::sample::{Interpolation, Sample, decode};
 use crate::voice::{
-    InstanceId, ParamValue, VoiceDefinition, VoiceId, VoiceInstance, VoiceManager, VoiceParams,
+    InstanceContext, InstanceId, ParamValue, VoiceDefinition, VoiceId, VoiceInstance, VoiceManager,
+    VoiceParams,
 };
 use crate::{CHANNELS, EngineError, Mixer, Result};
 
 /// Default render quantum (matches the Web Audio render quantum).
 pub const DEFAULT_BLOCK_SIZE: usize = 128;
+/// Default tempo in BPM.
+pub const DEFAULT_TEMPO: f32 = 120.0;
 
 #[derive(Debug, Clone)]
 struct LoadedVoice {
@@ -44,7 +47,7 @@ struct Scheduled {
 /// Commands can be applied immediately ([`trigger`](Self::trigger)) or
 /// scheduled sample-accurately on the engine timeline
 /// ([`schedule_trigger`](Self::schedule_trigger)).
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct AudioEngine {
     sample_rate: u32,
     block_size: usize,
@@ -57,6 +60,8 @@ pub struct AudioEngine {
     queue: Vec<Scheduled>,
     next_seq: u64,
     next_instance_id: InstanceId,
+    tempo: f32,
+    interpolation: Interpolation,
 }
 
 impl AudioEngine {
@@ -70,13 +75,39 @@ impl AudioEngine {
             block_size,
             samples: HashMap::new(),
             voices: HashMap::new(),
-            voice_manager: VoiceManager::new(sample_rate),
-            mixer: Mixer::new(block_size),
+            voice_manager: VoiceManager::new(),
+            mixer: Mixer::new(block_size, sample_rate),
             frame: 0,
             queue: Vec::with_capacity(256),
             next_seq: 0,
             next_instance_id: 1,
+            tempo: DEFAULT_TEMPO,
+            interpolation: Interpolation::default(),
         }
+    }
+
+    /// Tempo in BPM (used by beat-synced delays and LFOs).
+    pub fn tempo(&self) -> f32 {
+        self.tempo
+    }
+
+    /// Sets the tempo in BPM.
+    pub fn set_tempo(&mut self, bpm: f32) {
+        if bpm.is_finite() && bpm > 0.0 {
+            self.tempo = bpm;
+            self.voice_manager.set_tempo(bpm);
+            self.mixer.set_tempo(bpm);
+        }
+    }
+
+    /// Resampling quality for new instances (`Sinc` for pre-rendering).
+    pub fn set_interpolation(&mut self, interpolation: Interpolation) {
+        self.interpolation = interpolation;
+    }
+
+    /// Current resampling quality.
+    pub fn interpolation(&self) -> Interpolation {
+        self.interpolation
     }
 
     /// Output sample rate in Hz.
@@ -207,7 +238,11 @@ impl AudioEngine {
             voice.definition.clone(),
             voice.sample.clone(),
             params,
-            self.sample_rate,
+            InstanceContext {
+                sample_rate: self.sample_rate,
+                bpm: self.tempo,
+                interpolation: self.interpolation,
+            },
         );
         instance.track = voice.track;
         let polyphony = voice.definition.polyphony;
