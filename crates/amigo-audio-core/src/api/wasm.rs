@@ -1,0 +1,203 @@
+//! `wasm-bindgen` bindings used by the AudioWorklet processor.
+//!
+//! Instance ids and frame positions cross the boundary as `f64` (exact up
+//! to 2^53) so JavaScript can use plain numbers instead of `BigInt`.
+
+use wasm_bindgen::prelude::*;
+
+use crate::{AudioEngine, CHANNELS, ParamValue, Sample, VoiceParams};
+
+fn js_err(err: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&err.to_string())
+}
+
+fn id_from_js(id: f64) -> u64 {
+    if id.is_finite() && id >= 0.0 {
+        id as u64
+    } else {
+        0
+    }
+}
+
+/// Browser-facing wrapper around [`AudioEngine`].
+#[wasm_bindgen]
+pub struct WebAudioEngine {
+    inner: AudioEngine,
+    scratch: Vec<f32>,
+}
+
+#[wasm_bindgen]
+impl WebAudioEngine {
+    /// Creates an engine.
+    #[wasm_bindgen(constructor)]
+    pub fn new(sample_rate: u32, buffer_size: usize) -> WebAudioEngine {
+        WebAudioEngine {
+            inner: AudioEngine::new(sample_rate, buffer_size),
+            scratch: vec![0.0; buffer_size.max(1) * CHANNELS],
+        }
+    }
+
+    /// Output sample rate.
+    pub fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+
+    /// Frames rendered so far.
+    pub fn current_frame(&self) -> f64 {
+        self.inner.current_frame() as f64
+    }
+
+    /// Number of sounding instances.
+    pub fn active_instances(&self) -> u32 {
+        self.inner.active_instances() as u32
+    }
+
+    /// Decodes an encoded audio file and registers it under `key`.
+    pub fn load_sample(&mut self, key: &str, bytes: &[u8]) -> Result<(), JsValue> {
+        self.inner.load_sample_bytes(key, bytes).map_err(js_err)
+    }
+
+    /// Registers already decoded interleaved PCM under `key`.
+    pub fn load_sample_pcm(
+        &mut self,
+        key: &str,
+        interleaved: &[f32],
+        channels: usize,
+        sample_rate: u32,
+    ) -> Result<(), JsValue> {
+        let sample =
+            Sample::from_interleaved(interleaved, channels, sample_rate).map_err(js_err)?;
+        self.inner.load_sample(key, sample);
+        Ok(())
+    }
+
+    /// Whether a sample is registered.
+    pub fn has_sample(&self, key: &str) -> bool {
+        self.inner.has_sample(key)
+    }
+
+    /// Loads a voice from its JSON definition.
+    pub fn load_voice_json(&mut self, id: &str, json: &str) -> Result<(), JsValue> {
+        self.inner.load_voice_json(id, json).map_err(js_err)
+    }
+
+    /// Unloads a voice.
+    pub fn unload_voice(&mut self, id: &str) {
+        self.inner.unload_voice(id);
+    }
+
+    /// Triggers a voice now; returns the instance id.
+    pub fn trigger(&mut self, voice_id: &str, params_json: &str) -> Result<f64, JsValue> {
+        let params = VoiceParams::from_json(params_json).map_err(js_err)?;
+        self.inner
+            .trigger(voice_id, params)
+            .map(|id| id as f64)
+            .map_err(js_err)
+    }
+
+    /// Triggers a voice now with a caller-provided instance id.
+    pub fn trigger_with_id(
+        &mut self,
+        voice_id: &str,
+        params_json: &str,
+        instance_id: f64,
+    ) -> Result<(), JsValue> {
+        let params = VoiceParams::from_json(params_json).map_err(js_err)?;
+        self.inner
+            .trigger_with_id(voice_id, params, id_from_js(instance_id))
+            .map_err(js_err)
+    }
+
+    /// Schedules a trigger at an absolute engine frame.
+    pub fn schedule_trigger(
+        &mut self,
+        frame: f64,
+        voice_id: &str,
+        params_json: &str,
+        instance_id: f64,
+    ) -> Result<(), JsValue> {
+        let params = VoiceParams::from_json(params_json).map_err(js_err)?;
+        self.inner
+            .schedule_trigger_with_id(id_from_js(frame), voice_id, params, id_from_js(instance_id))
+            .map_err(js_err)
+    }
+
+    /// Schedules a note-off at an absolute engine frame.
+    pub fn schedule_release(&mut self, frame: f64, instance_id: f64) {
+        self.inner
+            .schedule_release(id_from_js(frame), id_from_js(instance_id));
+    }
+
+    /// Note-off.
+    pub fn release(&mut self, instance_id: f64) {
+        self.inner.release(id_from_js(instance_id));
+    }
+
+    /// Stops an instance.
+    pub fn stop(&mut self, instance_id: f64) {
+        self.inner.stop(id_from_js(instance_id));
+    }
+
+    /// Stops everything and clears scheduled events.
+    pub fn stop_all(&mut self) {
+        self.inner.stop_all();
+    }
+
+    /// Sets a parameter (`value_json`: number, bool or string as JSON).
+    pub fn set_instance_param(
+        &mut self,
+        instance_id: f64,
+        param: &str,
+        value_json: &str,
+    ) -> Result<(), JsValue> {
+        let value: ParamValue = serde_json::from_str(value_json).map_err(js_err)?;
+        self.inner
+            .set_instance_param(id_from_js(instance_id), param, value);
+        Ok(())
+    }
+
+    /// Track gain.
+    pub fn set_track_gain(&mut self, track_id: &str, gain: f32) {
+        self.inner.set_track_gain(track_id, gain);
+    }
+
+    /// Track pan.
+    pub fn set_track_pan(&mut self, track_id: &str, pan: f32) {
+        self.inner.set_track_pan(track_id, pan);
+    }
+
+    /// Track mute.
+    pub fn set_track_mute(&mut self, track_id: &str, mute: bool) {
+        self.inner.set_track_mute(track_id, mute);
+    }
+
+    /// Track solo.
+    pub fn set_track_solo(&mut self, track_id: &str, solo: bool) {
+        self.inner.set_track_solo(track_id, solo);
+    }
+
+    /// Master gain.
+    pub fn set_master_gain(&mut self, gain: f32) {
+        self.inner.set_master_gain(gain);
+    }
+
+    /// Renders interleaved stereo into `output`.
+    pub fn process(&mut self, output: &mut [f32]) {
+        self.inner.process(output);
+    }
+
+    /// Renders into two planar channel buffers of equal length (the layout
+    /// of AudioWorklet outputs).
+    pub fn process_planar(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len().min(right.len());
+        if self.scratch.len() < frames * CHANNELS {
+            self.scratch.resize(frames * CHANNELS, 0.0);
+        }
+        let buf = &mut self.scratch[..frames * CHANNELS];
+        self.inner.process(buf);
+        for (i, frame) in buf.chunks_exact(CHANNELS).enumerate() {
+            left[i] = frame[0];
+            right[i] = frame[1];
+        }
+    }
+}
