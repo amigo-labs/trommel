@@ -27,7 +27,7 @@ import {
   replaceTrack,
   setPatternMixer,
   setPatternNumber,
-} from './source.js';
+} from '@amigo/trommel';
 
 export const PATTERNS_DIR = 'patterns';
 const SAVE_DELAY_MS = 300;

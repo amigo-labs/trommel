@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-v-in-tag": true,
+  "include-component-in-tag": false,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "draft": true,
+  "force-tag-creation": true,
+  "pull-request-title-pattern": "chore: release amigo-trommel ${version}",
+  "pull-request-header": "Automated release proposed by release-please. Merging this PR tags the version and builds and publishes the release (Windows, macOS, Linux installers; signed updater artifacts; trommel-mcp and amigo-trommel-build binaries; SHA256SUMS).",
+  "changelog-sections": [
+    {"type": "feat", "section": "Features"},
+    {"type": "fix", "section": "Bug Fixes"},
+    {"type": "perf", "section": "Performance Improvements"},
+    {"type": "revert", "section": "Reverts"},
+    {"type": "docs", "section": "Documentation", "hidden": true},
+    {"type": "refactor", "section": "Code Refactoring", "hidden": true},
+    {"type": "test", "section": "Tests", "hidden": true},
+    {"type": "build", "section": "Build System", "hidden": true},
+    {"type": "ci", "section": "Continuous Integration", "hidden": true},
+    {"type": "chore", "section": "Miscellaneous", "hidden": true}
+  ],
+  "packages": {
+    ".": {
+      "package-name": "amigo-trommel",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {"type": "generic", "path": "Cargo.toml"},
+        {"type": "generic", "path": "apps/amigo-trommel/src-tauri/Cargo.toml"},
+        {"type": "json", "path": "apps/amigo-trommel/package.json", "jsonpath": "$.version"},
+        {"type": "json", "path": "packages/amigo-trommel-runtime/package.json", "jsonpath": "$.version"},
+        {"type": "json", "path": "apps/amigo-trommel/src-tauri/tauri.conf.json", "jsonpath": "$.version"}
+      ]
+    }
+  }
+}

@@ -14,7 +14,7 @@ import type {
   ModulationSlot,
   SampleSource,
   VoiceDefinition,
-} from '@amigo/trommel';
+} from '../types/voice.js';
 
 const RUNTIME = '@amigo/trommel';
 

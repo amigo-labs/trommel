@@ -8,8 +8,61 @@
   import PatternBrowser from './lib/components/PatternBrowser.svelte';
   import PatternEditor from './lib/components/PatternEditor.svelte';
   import { patterns } from './lib/pattern/pattern-state.svelte.js';
+  import AgentDialog from './lib/components/AgentDialog.svelte';
+  import { agent } from './lib/agent/agent.svelte.js';
+  import { onMount } from 'svelte';
 
   let mode = $state<'voice' | 'pattern'>('voice');
+  let agentDialog = $state(false);
+
+  interface RecentProject { path: string; name: string; exists: boolean }
+  let recent = $state.raw<RecentProject[]>([]);
+
+  async function openFs(fs: TauriProjectFs | BrowserProjectFs | undefined) {
+    if (!fs) return;
+    await app.flushSave();
+    await patterns.flush();
+    await openProjectReset();
+    await app.openProject(fs);
+  }
+
+  async function loadRecent() {
+    const { invoke } = await import('@tauri-apps/api/core');
+    recent = await invoke<RecentProject[]>('recent_projects');
+  }
+
+  // The native menu runs the same actions as the toolbar.
+  async function onMenu(id: string) {
+    if (id === 'open-project') await openFolder();
+    else if (id === 'reload') await app.reload();
+    else if (id === 'demo') await openDemo();
+    else if (id === 'mode-voice') await setMode('voice');
+    else if (id === 'mode-pattern' && app.project) await setMode('pattern');
+    else if (id === 'agents') agentDialog = true;
+    else if (id === 'agent-undo') await agent.undo();
+    else if (id === 'check-updates') app.status = await checkForUpdates();
+    else if (id.startsWith('error:')) app.status = id.slice(6);
+  }
+
+  async function checkForUpdates(): Promise<string> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<string>('update_check');
+  }
+
+  onMount(() => {
+    void agent.init(setMode);
+    if (!isTauri()) return;
+    void (async () => {
+      const { listen } = await import('@tauri-apps/api/event');
+      await listen<string>('trommel://menu', (e) => void onMenu(e.payload));
+      await listen('trommel://project-opened', async () => {
+        await openFs(await TauriProjectFs.current());
+        await loadRecent();
+      });
+      await openFs(await TauriProjectFs.current());
+      await loadRecent();
+    })().catch((err: unknown) => (app.status = String(err)));
+  });
 
   async function setMode(next: 'voice' | 'pattern') {
     if (next === mode) return;
@@ -28,9 +81,8 @@
   async function openFolder() {
     try {
       const fs = isTauri() ? await TauriProjectFs.pick() : await BrowserProjectFs.pick();
-      if (!fs) return;
-      await openProjectReset();
-      await app.openProject(fs);
+      await openFs(fs);
+      if (isTauri()) await loadRecent();
     } catch (err) {
       if ((err as DOMException).name !== 'AbortError') app.status = String(err);
     }
@@ -83,8 +135,19 @@
         Projekt öffnen
       </button>
       <button onclick={openDemo}>Demo-Projekt</button>
+      {#if agent.available}
+        {#if agent.status && agent.status.sessions > 0}
+          <span class="ai" data-testid="ai-connected">● AI verbunden</span>
+          <button onclick={() => agent.disconnect()}>Trennen</button>
+        {/if}
+        {#if agent.status && agent.status.undoSteps > 0}
+          <button onclick={() => agent.undo()} title="Letzte Agent-Änderung rückgängig machen">↶ Agent ({agent.status.undoSteps})</button>
+        {/if}
+        <button onclick={() => (agentDialog = true)}>AI-Agents …</button>
+      {/if}
     </div>
   </header>
+  {#if agentDialog}<AgentDialog onclose={() => (agentDialog = false)} />{/if}
 
   {#if app.project}
     <main>
@@ -106,6 +169,17 @@
           <button class="primary" onclick={openFolder} disabled={!canOpenFolder}>Projekt öffnen</button>
           <button onclick={openDemo}>Demo-Projekt</button>
         </div>
+        {#if recent.length > 0}
+          <h2>Zuletzt geöffnet</h2>
+          <ul class="recent" data-testid="recent">
+            {#each recent as r (r.path)}
+              <li>
+                <button disabled={!r.exists} title={r.exists ? r.path : `${r.path} (nicht gefunden)`}
+                  onclick={async () => openFs(await TauriProjectFs.openRecent(r.path))}>{r.name}</button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       </div>
     </main>
   {/if}
@@ -124,8 +198,12 @@
   nav { display: flex; gap: 6px; }
   .project { margin-left: auto; display: flex; gap: 8px; align-items: center; }
   .name { color: var(--muted); }
+  .ai { color: #a6e3a1; font-size: 12px; }
   main { display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
-  .welcome { display: grid; place-items: center; text-align: center; }
+  .welcome { display: grid; grid-template-columns: 1fr; place-items: center; text-align: center; }
+  .welcome h2 { margin: 24px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+  .recent button { width: 100%; }
   .welcome h1 { margin: 0 0 8px; }
   .welcome p { color: var(--muted); }
   .actions { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }

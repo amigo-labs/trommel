@@ -18,6 +18,9 @@ export { hapToTrigger, resolveVoice, STRUDEL_ALIASES, voicePool } from './patter
 export { midiToNote, noteToMidi } from './pattern/notes.js';
 export { PatternPlayer } from './pattern/player.js';
 export { NativeAudioEngine } from './engine-bridge/native.js';
+export * from './codegen/index.js';
+export { parseMidiFile, writeMidiFile } from './midi/smf.js';
+export { midiChannels, midiToStepTracks, patternToMidi, stepTrackCode, suggestDrumVoice } from './midi/pattern-midi.js';
 
 /** `defineConfig` for `trommel.config.ts` (identity, typed). */
 export function defineConfig<T extends TrommelConfig>(config: T): T {

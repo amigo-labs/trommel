@@ -7560,9 +7560,828 @@ var NativeAudioEngine = class extends BaseAudioEngine {
 		this.#bridge.stopAll();
 	}
 };
+// src/codegen/voice.ts
+var RUNTIME = "@amigo/trommel";
+var IDENT_RE = /^[A-Za-z_$][\w$]*$/;
+function str(s) {
+	return `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n")}'`;
+}
+function num(n) {
+	return Object.is(n, -0) ? "0" : String(n);
+}
+/** Prints plain data as a TS literal (single quotes, unquoted keys). */
+function literal(value, indent = "") {
+	if (typeof value === "string") return str(value);
+	if (typeof value === "number") return num(value);
+	if (typeof value === "boolean") return String(value);
+	if (value === null || value === void 0) return "undefined";
+	if (Array.isArray(value)) {
+		const items = value.map((v) => literal(v, indent));
+		const flat = `[${items.join(", ")}]`;
+		return flat.length <= 80 && !flat.includes("\n") ? flat : `[\n${items.map((i) => `${indent}  ${i}`).join(",\n")},\n${indent}]`;
+	}
+	const entries = Object.entries(value).filter(([, v]) => v !== void 0);
+	if (entries.length === 0) return "{}";
+	const parts = entries.map(([k, v]) => `${IDENT_RE.test(k) ? k : str(k)}: ${literal(v, `${indent}  `)}`);
+	const flat = `{ ${parts.join(", ")} }`;
+	return flat.length <= 80 && !flat.includes("\n") ? flat : `{\n${parts.map((p) => `${indent}  ${p}`).join(",\n")},\n${indent}}`;
+}
+/** Drops keys whose value equals the builder default. */
+function withoutDefaults(value, defaults, drop = []) {
+	const out = {};
+	for (const [k, v] of Object.entries(value)) {
+		if (drop.includes(k)) continue;
+		if (k in defaults && defaults[k] === v) continue;
+		out[k] = v;
+	}
+	return out;
+}
+function call(name, args, indent, imports) {
+	imports.add(name);
+	const body = literal(args, indent);
+	return body === "{}" ? `${name}()` : `${name}(${body})`;
+}
+function sourceCall(s, indent, imports) {
+	return call("sample", withoutDefaults(s, {
+		rootNote: "C4",
+		loop: false,
+		startOffset: 0,
+		reverse: false,
+		detune: 0
+	}, ["kind"]), indent, imports);
+}
+function modulationCall(m, indent, imports) {
+	if (m.kind === "envelope") return call("envelope", withoutDefaults(m, {
+		amount: 1,
+		curve: "exp"
+	}, ["kind"]), indent, imports);
+	return call("lfo", withoutDefaults(m, {
+		phase: 0,
+		sync: "free"
+	}, ["kind"]), indent, imports);
+}
+function filterCall(f, indent, imports) {
+	return call("filter", withoutDefaults(f, {
+		cutoff: 2e4,
+		resonance: 0,
+		drive: 0
+	}), indent, imports);
+}
+var FX_DEFAULTS = {
+	distortion: {
+		type: "soft",
+		mix: 1
+	},
+	delay: { pingPong: false },
+	reverb: {
+		type: "plate",
+		size: .5,
+		decay: 1.5,
+		mix: .3
+	},
+	chorus: {},
+	bitcrusher: { mix: 1 },
+	eq3: {
+		lowFreq: 250,
+		highFreq: 4e3
+	},
+	compressor: {
+		threshold: -18,
+		ratio: 4,
+		attack: .01,
+		release: .1,
+		makeup: 0
+	},
+	limiter: {
+		ceiling: -.3,
+		release: .05
+	}
+};
+/** Builder call for a voice or mixer FX (`reverb({ mix: 1 })`). */
+function fxCall(slot, indent, imports) {
+	const { bypass, ...fx } = slot;
+	const builder = call(fx.kind, withoutDefaults(fx, FX_DEFAULTS[fx.kind] ?? {}, ["kind"]), indent, imports);
+	return bypass ? `{ ...${builder}, bypass: true }` : builder;
+}
+function list(items, indent) {
+	const flat = `[${items.join(", ")}]`;
+	if (flat.length <= 80) return flat;
+	return `[\n${items.map((i) => `${indent}  ${i}`).join(",\n")},\n${indent}]`;
+}
+/** Source of the `defineVoice` argument (an object literal). */
+function voiceArgument(def) {
+	const imports = /* @__PURE__ */ new Set(["defineVoice"]);
+	const i1 = "  ";
+	const i2 = "    ";
+	const lines = [`${i1}source: ${sourceCall(def.source, i1, imports)}`];
+	if (def.modulation?.length) lines.push(`${i1}modulation: ${list(def.modulation.map((m) => modulationCall(m, i2, imports)), i1)}`);
+	if (def.filter) lines.push(`${i1}filter: ${filterCall(def.filter, i1, imports)}`);
+	if (def.fx?.length) lines.push(`${i1}fx: ${list(def.fx.map((f) => fxCall(f, i2, imports)), i1)}`);
+	if (def.externalParams?.length) lines.push(`${i1}externalParams: ${literal(def.externalParams, i1)}`);
+	if (def.paramBindings && Object.keys(def.paramBindings).length) lines.push(`${i1}paramBindings: ${literal(def.paramBindings, i1)}`);
+	const poly = def.polyphony;
+	if (poly && poly !== "mono") lines.push(`${i1}polyphony: ${literal(poly.stealing === "oldest" ? { poly: poly.poly } : poly, i1)}`);
+	return {
+		code: `{\n${lines.join(",\n")},\n}`,
+		imports
+	};
+}
+/** A complete new voice file. */
+function voiceFile(id, def) {
+	const { code, imports } = voiceArgument(def);
+	return `import { ${[...imports].sort().join(", ")} } from '${RUNTIME}';\n\nexport const ${id} = defineVoice(${code});\n`;
+}
+/** Index of the `)` matching the `(` before `start`, skipping strings and comments. */
+function matchingParen(src, start) {
+	let depth = 1;
+	for (let i = start; i < src.length; i++) {
+		const c = src[i];
+		const next = src[i + 1];
+		if (c === "/" && next === "/") {
+			i = src.indexOf("\n", i);
+			if (i < 0) return -1;
+		} else if (c === "/" && next === "*") {
+			i = src.indexOf("*/", i + 2) + 1;
+			if (i <= 0) return -1;
+		} else if (c === "\"" || c === "'" || c === "`") {
+			for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+		} else if (c === "(" || c === "[" || c === "{") depth++;
+		else if (c === ")" || c === "]" || c === "}") {
+			depth--;
+			if (depth === 0) return c === ")" ? i : -1;
+		}
+	}
+	return -1;
+}
+var VoiceRewriteError = class extends Error {};
+/** Merges builder names into the `@amigo/trommel` import (or adds one). */
+function ensureImports(src, names) {
+	const m = /import\s*\{([^}]*)\}\s*from\s*(['"])@amigo\/trommel\2\s*;?/.exec(src);
+	if (!m) return `import { ${[...names].sort().join(", ")} } from '${RUNTIME}';\n` + (src.startsWith("\n") ? "" : "\n") + src;
+	const existing = (m[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+	const locals = new Set(existing.map((e) => e.split(/\s+as\s+/).at(-1)?.trim()));
+	const replacement = `import { ${[...existing, ...[...names].filter((n) => !locals.has(n))].sort((a, b) => a.localeCompare(b)).join(", ")} } from '${RUNTIME}';`;
+	return src.slice(0, m.index) + replacement + src.slice(m.index + m[0].length);
+}
+/**
+* Replaces the argument of `export const <id> = defineVoice(...)` with the
+* given definition and updates the runtime import.
+*/
+function updateVoiceSource(src, id, def) {
+	const m = new RegExp(`export\\s+const\\s+${id}\\b[^=]*=\\s*defineVoice\\s*(?:<[^>]*>)?\\s*\\(`).exec(src);
+	if (!m) throw new VoiceRewriteError(`"export const ${id} = defineVoice(…)" not found — edit this file by hand`);
+	const open = m.index + m[0].length;
+	const close = matchingParen(src, open);
+	if (close < 0) throw new VoiceRewriteError(`unbalanced defineVoice(…) call for "${id}"`);
+	const { code, imports } = voiceArgument(def);
+	return ensureImports(src.slice(0, open) + code + src.slice(close), imports);
+}
+/** TS literal of a mixer config, FX as builder calls. */
+function mixerLiteral(mixer, imports, indent = "  ") {
+	const fxList = (fx, ind) => fx === void 0 ? void 0 : `[${fx.map((f) => fxCall(f, ind, imports)).join(", ")}]`;
+	const block = (entries, ind) => {
+		const parts = entries.filter(([, v]) => v !== void 0).map(([k, v]) => `${IDENT_RE.test(k) ? k : str(k)}: ${v}`);
+		if (parts.length === 0) return "{}";
+		const flat = `{ ${parts.join(", ")} }`;
+		return flat.length <= 80 ? flat : `{\n${parts.map((p) => `${ind}  ${p}`).join(",\n")},\n${ind}}`;
+	};
+	const opt = (v) => v === void 0 ? void 0 : literal(v);
+	const i2 = `${indent}  `;
+	const i3 = `${i2}  `;
+	const tracks = mixer.tracks ? block(Object.entries(mixer.tracks).map(([id, t]) => [id, block([
+		["gain", opt(t.gain)],
+		["pan", opt(t.pan)],
+		["mute", opt(t.mute)],
+		["solo", opt(t.solo)],
+		["fx", fxList(t.fx, i3)],
+		["sends", opt(t.sends)]
+	], i3)]), i2) : void 0;
+	const bus = (b, ind) => block([["gain", opt(b.gain)], ["fx", fxList(b.fx, ind)]], ind);
+	const busses = mixer.busses ? block(Object.entries(mixer.busses).map(([id, b]) => [id, bus(b, i3)]), i2) : void 0;
+	return block([
+		["tracks", tracks],
+		["busses", busses],
+		["master", mixer.master ? bus(mixer.master, i2) : void 0]
+	], indent);
+}
+// src/codegen/pattern.ts
+var PatternSourceError = class extends Error {};
+var OPEN = "([{";
+var CLOSE = ")]}";
+/** Index of the bracket closing the one at `open`, skipping strings/comments. */
+function matchBracket(src, open) {
+	const stack = [];
+	for (let i = open; i < src.length; i++) {
+		const c = src[i] ?? "";
+		const next = src[i + 1];
+		if (c === "/" && next === "/") {
+			i = src.indexOf("\n", i);
+			if (i < 0) return -1;
+		} else if (c === "/" && next === "*") {
+			i = src.indexOf("*/", i + 2) + 1;
+			if (i <= 0) return -1;
+		} else if (c === "\"" || c === "'" || c === "`") {
+			for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+		} else if (OPEN.includes(c)) stack.push(CLOSE[OPEN.indexOf(c)] ?? "");
+		else if (CLOSE.includes(c)) {
+			if (stack.pop() !== c) return -1;
+			if (stack.length === 0) return i;
+		}
+	}
+	return -1;
+}
+/** Splits the inside of a call `(open, close)` into top-level arguments. */
+function splitArgs(src, open, close) {
+	const args = [];
+	let start = open + 1;
+	for (let i = open + 1; i < close; i++) {
+		const c = src[i] ?? "";
+		if (OPEN.includes(c) || c === "\"" || c === "'" || c === "`" || c === "/" && (src[i + 1] === "/" || src[i + 1] === "*")) {
+			if (OPEN.includes(c)) i = matchBracket(src, i);
+			else if (c === "/") i = src[i + 1] === "/" ? src.indexOf("\n", i) : src.indexOf("*/", i + 2) + 1;
+			else for (i++; i < close && src[i] !== c; i++) if (src[i] === "\\") i++;
+			if (i < 0) throw new PatternSourceError("unbalanced brackets");
+		} else if (c === ",") {
+			args.push({
+				start,
+				end: i
+			});
+			start = i + 1;
+		}
+	}
+	if (src.slice(start, close).trim()) args.push({
+		start,
+		end: close
+	});
+	return args;
+}
+/** The `stack(...)` of the default export, if any. */
+function findStack(src) {
+	const def = src.search(/export\s+default\b/);
+	if (def < 0) return void 0;
+	const m = /\bstack\s*\(/.exec(src.slice(def));
+	if (!m) return void 0;
+	const open = def + m.index + m[0].length - 1;
+	const close = matchBracket(src, open);
+	if (close < 0) throw new PatternSourceError("unbalanced stack(...)");
+	return {
+		open,
+		close,
+		tracks: splitArgs(src, open, close).map(({ start, end }) => {
+			const raw = src.slice(start, end);
+			const lead = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/.exec(raw)?.[0].length ?? 0;
+			const code = raw.slice(lead).replace(/(?:\s|\/\/[^\n]*$|\/\*[\s\S]*?\*\/)*$/, "");
+			return {
+				start: start + lead,
+				end: start + lead + code.length,
+				code
+			};
+		})
+	};
+}
+function rebuildStack(src, info, codes) {
+	const lineStart = src.lastIndexOf("\n", info.open) + 1;
+	const indent = /^\s*/.exec(src.slice(lineStart))?.[0] ?? "";
+	const inner = codes.length ? `\n${codes.map((c) => `${indent}  ${c}`).join(",\n")},\n${indent}` : "";
+	return src.slice(0, info.open + 1) + inner + src.slice(info.close);
+}
+function requireStack(src) {
+	const info = findStack(src);
+	if (!info) throw new PatternSourceError("no stack(...) in the default export");
+	return info;
+}
+function replaceTrack(src, index, code) {
+	const t = requireStack(src).tracks[index];
+	if (!t) throw new PatternSourceError(`no track ${index}`);
+	return src.slice(0, t.start) + code + src.slice(t.end);
+}
+function addTrack(src, code) {
+	const info = requireStack(src);
+	return rebuildStack(src, info, [...info.tracks.map((t) => t.code), code]);
+}
+function removeTrack(src, index) {
+	const info = requireStack(src);
+	return rebuildStack(src, info, info.tracks.filter((_, i) => i !== index).map((t) => t.code));
+}
+function moveTrack(src, from, to) {
+	const info = requireStack(src);
+	const codes = info.tracks.map((t) => t.code);
+	const [item] = codes.splice(from, 1);
+	if (item === void 0) return src;
+	codes.splice(Math.max(0, Math.min(codes.length, to)), 0, item);
+	return rebuildStack(src, info, codes);
+}
+/** `{ ... }` argument of `definePattern(...)`, converting a bare export first. */
+function definePatternArg(src) {
+	let m = /definePattern\s*\(\s*\{/.exec(src);
+	if (!m) {
+		const d = /export\s+default\s+/.exec(src);
+		if (!d) throw new PatternSourceError("no default export");
+		const exprStart = d.index + d[0].length;
+		const open = src.indexOf("(", exprStart);
+		const close = open < 0 ? -1 : matchBracket(src, open);
+		if (close < 0) throw new PatternSourceError("cannot find the exported pattern");
+		let end = close + 1;
+		while (src[end] === "." || /[\w$]/.test(src[end] ?? "")) {
+			const paren = src.indexOf("(", end);
+			end = matchBracket(src, paren) + 1;
+		}
+		const expr = src.slice(exprStart, end);
+		src = ensureImports(`${src.slice(0, exprStart)}definePattern({\n  pattern: ${expr},\n})${src.slice(end)}`, ["definePattern"]);
+		m = /definePattern\s*\(\s*\{/.exec(src);
+		if (!m) throw new PatternSourceError("conversion failed");
+	}
+	const open = m.index + m[0].length - 1;
+	return {
+		src,
+		open,
+		close: matchBracket(src, open)
+	};
+}
+/** Sets (or with `undefined` removes) a property of the definePattern argument. */
+function setPatternProperty(source, key, valueCode) {
+	const { src, open, close } = definePatternArg(source);
+	const args = splitArgs(src, open, close);
+	const prop = args.find(({ start, end }) => new RegExp(`^\\s*${key}\\s*:`).test(src.slice(start, end)));
+	if (prop) {
+		if (valueCode === void 0) {
+			const after = src[prop.end] === "," ? prop.end + 1 : prop.end;
+			return src.slice(0, prop.start) + src.slice(after);
+		}
+		const raw = src.slice(prop.start, prop.end);
+		const lead = raw.length - raw.trimStart().length;
+		return `${src.slice(0, prop.start)}${raw.slice(0, lead)}${key}: ${valueCode}${src.slice(prop.end)}`;
+	}
+	if (valueCode === void 0) return src;
+	const last = args.at(-1);
+	if (!last) return `${src.slice(0, open + 1)}\n  ${key}: ${valueCode},\n${src.slice(close)}`;
+	const comma = src.slice(last.end, close).indexOf(",");
+	if (comma >= 0) {
+		const pos = last.end + comma + 1;
+		return `${src.slice(0, pos)}\n  ${key}: ${valueCode},${src.slice(pos)}`;
+	}
+	return `${src.slice(0, last.end)},\n  ${key}: ${valueCode}${src.slice(last.end)}`;
+}
+function setPatternNumber(src, key, value) {
+	return setPatternProperty(src, key, value === void 0 ? void 0 : literal(value));
+}
+function setPatternMixer(src, mixer) {
+	if (!mixer) return setPatternProperty(src, "mixer", void 0);
+	const imports = /* @__PURE__ */ new Set();
+	return ensureImports(setPatternProperty(src, "mixer", mixerLiteral(mixer, imports)), imports);
+}
+/** Source of a new pattern file. */
+function newPatternSource(tracks, tempo = 120) {
+	return `import { stack, s } from '@strudel/core';
+import { definePattern } from '@amigo/trommel';
+
+export default definePattern({
+  pattern: stack(
+${tracks.map((t) => `    ${t},`).join("\n")}
+  ),
+  tempo: ${tempo},
+});
+`;
+}
+// src/midi/smf.ts
+var MidiFileError = class extends Error {};
+function vlq(n) {
+	const bytes = [n & 127];
+	for (n >>>= 7; n > 0; n >>>= 7) bytes.unshift(n & 127 | 128);
+	return bytes;
+}
+function chunk(type, data) {
+	const len = data.length;
+	return [...type].map((c) => c.charCodeAt(0)).concat([
+		len >>> 24 & 255,
+		len >>> 16 & 255,
+		len >>> 8 & 255,
+		len & 255
+	], data);
+}
+function trackData(events) {
+	events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+	const out = [];
+	let last = 0;
+	for (const e of events) {
+		out.push(...vlq(e.tick - last), ...e.bytes);
+		last = e.tick;
+	}
+	out.push(0, 255, 47, 0);
+	return out;
+}
+var text = (s) => {
+	const out = [];
+	for (const ch of s) {
+		const c = ch.codePointAt(0) ?? 0;
+		if (c < 128) out.push(c);
+		else if (c < 2048) out.push(192 | c >> 6, 128 | c & 63);
+		else if (c < 65536) out.push(224 | c >> 12, 128 | c >> 6 & 63, 128 | c & 63);
+		else out.push(240 | c >> 18, 128 | c >> 12 & 63, 128 | c >> 6 & 63, 128 | c & 63);
+	}
+	return out;
+};
+var decodeText = (data) => {
+	let out = "";
+	for (let i = 0; i < data.length;) {
+		const b = data[i++];
+		let c = b;
+		let extra = 0;
+		if (b >= 240) [c, extra] = [b & 7, 3];
+		else if (b >= 224) [c, extra] = [b & 15, 2];
+		else if (b >= 192) [c, extra] = [b & 31, 1];
+		for (; extra > 0 && i < data.length; extra--) c = c << 6 | data[i++] & 63;
+		out += String.fromCodePoint(c);
+	}
+	return out;
+};
+/** Writes a format-1 SMF (track 0 = tempo map). */
+function writeMidiFile(file) {
+	const tempoTrack = trackData((file.tempos.length ? file.tempos : [{
+		tick: 0,
+		bpm: 120
+	}]).map((t) => {
+		const us = Math.round(6e7 / t.bpm);
+		return {
+			tick: t.tick,
+			order: 0,
+			bytes: [
+				255,
+				81,
+				3,
+				us >>> 16 & 255,
+				us >>> 8 & 255,
+				us & 255
+			]
+		};
+	}));
+	const tracks = file.tracks.map((t) => {
+		const events = [];
+		if (t.name) {
+			const name = text(t.name);
+			events.push({
+				tick: 0,
+				order: 0,
+				bytes: [
+					255,
+					3,
+					...vlq(name.length),
+					...name
+				]
+			});
+		}
+		for (const c of t.controllers ?? []) events.push({
+			tick: c.tick,
+			order: 1,
+			bytes: [
+				176 | c.channel & 15,
+				c.controller & 127,
+				c.value & 127
+			]
+		});
+		for (const n of t.notes) {
+			events.push({
+				tick: n.tick + Math.max(1, n.duration),
+				order: 0,
+				bytes: [
+					128 | n.channel & 15,
+					n.note & 127,
+					0
+				]
+			});
+			events.push({
+				tick: n.tick,
+				order: 2,
+				bytes: [
+					144 | n.channel & 15,
+					n.note & 127,
+					Math.max(1, Math.min(127, n.velocity))
+				]
+			});
+		}
+		return trackData(events);
+	});
+	const count = tracks.length + 1;
+	const header = chunk("MThd", [
+		0,
+		1,
+		count >> 8 & 255,
+		count & 255,
+		file.ppq >> 8 & 255,
+		file.ppq & 255
+	]);
+	return new Uint8Array([
+		...header,
+		...chunk("MTrk", tempoTrack),
+		...tracks.flatMap((t) => chunk("MTrk", t))
+	]);
+}
+/** Parses an SMF (format 0 or 1; SMPTE time division is not supported). */
+function parseMidiFile(bytes) {
+	let pos = 0;
+	const u8 = () => {
+		if (pos >= bytes.length) throw new MidiFileError("unexpected end of file");
+		return bytes[pos++];
+	};
+	const u16 = () => u8() << 8 | u8();
+	const u32 = () => (u8() << 24 | u8() << 16 | u8() << 8 | u8()) >>> 0;
+	const tag = () => String.fromCharCode(u8(), u8(), u8(), u8());
+	const readVlq = () => {
+		let n = 0;
+		for (let i = 0; i < 4; i++) {
+			const b = u8();
+			n = n << 7 | b & 127;
+			if (!(b & 128)) return n;
+		}
+		throw new MidiFileError("invalid variable-length quantity");
+	};
+	if (tag() !== "MThd") throw new MidiFileError("not a MIDI file");
+	const headerLen = u32();
+	const format = u16();
+	const ntracks = u16();
+	const division = u16();
+	pos += headerLen - 6;
+	if (format > 1) throw new MidiFileError(`MIDI format ${format} is not supported`);
+	if (division & 32768) throw new MidiFileError("SMPTE time division is not supported");
+	const file = {
+		ppq: division,
+		tempos: [],
+		tracks: []
+	};
+	for (let t = 0; t < ntracks && pos < bytes.length; t++) {
+		const type = tag();
+		const len = u32();
+		const end = pos + len;
+		if (type !== "MTrk") {
+			pos = end;
+			continue;
+		}
+		const track = {
+			notes: [],
+			controllers: []
+		};
+		const open = /* @__PURE__ */ new Map();
+		let tick = 0;
+		let status = 0;
+		while (pos < end) {
+			tick += readVlq();
+			let b = u8();
+			if (b === 255) {
+				const meta = u8();
+				const mlen = readVlq();
+				const data = bytes.subarray(pos, pos + mlen);
+				pos += mlen;
+				if (meta === 81 && mlen === 3) {
+					const us = (data[0] ?? 0) << 16 | (data[1] ?? 0) << 8 | (data[2] ?? 0);
+					file.tempos.push({
+						tick,
+						bpm: 6e7 / us
+					});
+				} else if (meta === 3) track.name = decodeText(data);
+				continue;
+			}
+			if (b === 240 || b === 247) {
+				pos += readVlq();
+				continue;
+			}
+			let first;
+			if (b & 128) {
+				status = b;
+				first = u8();
+			} else {
+				if (!status) throw new MidiFileError("running status without status byte");
+				first = b;
+				b = status;
+			}
+			const kind = status & 240;
+			const channel = status & 15;
+			const second = kind === 192 || kind === 208 ? 0 : u8();
+			const key = channel * 128 + first;
+			if (kind === 144 && second > 0) open.set(key, {
+				tick,
+				velocity: second
+			});
+			else if (kind === 128 || kind === 144 && second === 0) {
+				const on = open.get(key);
+				if (on) {
+					track.notes.push({
+						tick: on.tick,
+						duration: tick - on.tick,
+						channel,
+						note: first,
+						velocity: on.velocity
+					});
+					open.delete(key);
+				}
+			} else if (kind === 176) track.controllers?.push({
+				tick,
+				channel,
+				controller: first,
+				value: second
+			});
+		}
+		for (const [key, on] of open) track.notes.push({
+			tick: on.tick,
+			duration: tick - on.tick,
+			channel: Math.floor(key / 128),
+			note: key % 128,
+			velocity: on.velocity
+		});
+		track.notes.sort((a, c) => a.tick - c.tick || a.note - c.note);
+		pos = end;
+		if (track.notes.length || track.controllers?.length || track.name) file.tracks.push(track);
+	}
+	file.tempos.sort((a, c) => a.tick - c.tick);
+	return file;
+}
+// src/midi/gm.ts
+/** General MIDI percussion (channel 10) mapping. */
+/** GM drum note → Trommel voice name (Strudel alias targets). */
+var GM_DRUMS = {
+	35: "kick",
+	36: "kick",
+	37: "rimshot",
+	38: "snare",
+	39: "clap",
+	40: "snare",
+	41: "lowtom",
+	42: "hihat",
+	43: "lowtom",
+	44: "hihat",
+	45: "midtom",
+	46: "openhat",
+	47: "midtom",
+	48: "hitom",
+	49: "crash",
+	50: "hitom",
+	51: "ride",
+	56: "cowbell",
+	57: "crash",
+	59: "ride"
+};
+/** Voice name → canonical GM note. */
+var GM_NOTE_FOR_VOICE = {
+	kick: 36,
+	rimshot: 37,
+	snare: 38,
+	clap: 39,
+	lowtom: 41,
+	hihat: 42,
+	midtom: 45,
+	openhat: 46,
+	hitom: 48,
+	crash: 49,
+	ride: 51,
+	cowbell: 56
+};
+// src/midi/pattern-midi.ts
+/** Pattern ↔ MIDI conversion (export to DAWs, import as step tracks). */
+/** GM note of a voice if it is a drum voice (by name or Strudel alias). */
+function gmNoteOf(voice) {
+	return GM_NOTE_FOR_VOICE[voice] ?? GM_NOTE_FOR_VOICE[STRUDEL_ALIASES[voice] ?? ""];
+}
+/**
+* Exports a pattern as SMF data: one track per voice; drum voices on
+* channel 10 with GM notes, other voices on their own channel with
+* `rootNote + pitch` as note number.
+*/
+function patternToMidi(def, pool, options = {}) {
+	const cycles = options.cycles ?? 1;
+	const ppq = options.ppq ?? 480;
+	const tempo = def.tempo ?? 120;
+	const events = queryEvents({
+		...def,
+		humanize: 0
+	}, 0, cycles, pool);
+	const toTick = (seconds) => Math.round(seconds * tempo / 60 * ppq);
+	const byVoice = /* @__PURE__ */ new Map();
+	let nextChannel = 0;
+	const channels = /* @__PURE__ */ new Map();
+	for (const e of events) {
+		const gm = gmNoteOf(e.voice);
+		let channel = 9;
+		if (gm === void 0) {
+			if (!channels.has(e.voice)) {
+				if (nextChannel === 9) nextChannel++;
+				channels.set(e.voice, Math.min(15, nextChannel++));
+			}
+			channel = channels.get(e.voice) ?? 0;
+		}
+		const root = pool.get(e.voice)?.rootMidi ?? 60;
+		const pitch = typeof e.params.pitch === "number" ? e.params.pitch : 0;
+		const velocity = typeof e.params.velocity === "number" ? e.params.velocity : 1;
+		const note = {
+			tick: toTick(e.time),
+			duration: Math.max(1, toTick(e.duration)),
+			channel,
+			note: Math.max(0, Math.min(127, Math.round(gm ?? root + pitch))),
+			velocity: Math.max(1, Math.min(127, Math.round(velocity * 127)))
+		};
+		byVoice.set(e.voice, [...byVoice.get(e.voice) ?? [], note]);
+	}
+	return {
+		ppq,
+		tempos: [{
+			tick: 0,
+			bpm: tempo
+		}],
+		tracks: [...byVoice].map(([name, notes]) => ({
+			name,
+			notes
+		}))
+	};
+}
+/** Lists the channels of a MIDI file (for the voice-assignment dialog). */
+function midiChannels(file) {
+	const out = /* @__PURE__ */ new Map();
+	file.tracks.forEach((t, track) => {
+		for (const n of t.notes) {
+			const key = `${track}:${n.channel}`;
+			const info = out.get(key) ?? {
+				key,
+				track,
+				channel: n.channel,
+				name: t.name,
+				notes: 0,
+				isDrums: n.channel === 9,
+				noteNumbers: []
+			};
+			info.notes++;
+			if (!info.noteNumbers.includes(n.note)) info.noteNumbers.push(n.note);
+			out.set(key, info);
+		}
+	});
+	return [...out.values()].map((c) => ({
+		...c,
+		noteNumbers: c.noteNumbers.sort((a, b) => a - b)
+	}));
+}
+/** Suggested voice for a drum note (GM mapping), if any. */
+function suggestDrumVoice(note) {
+	return GM_DRUMS[note];
+}
+/**
+* Quantizes a MIDI file onto step tracks. `assign(note, channelKey)`
+* returns the voice for a note (or `undefined` to drop it). One bar
+* (= one Strudel cycle) is 4 quarter notes.
+*/
+function midiToStepTracks(file, assign, stepsPerBar = 16) {
+	const tempo = file.tempos[0]?.bpm ?? 120;
+	const ticksPerBar = file.ppq * 4;
+	const ticksPerStep = ticksPerBar / stepsPerBar;
+	let lastTick = 0;
+	for (const t of file.tracks) for (const n of t.notes) lastTick = Math.max(lastTick, n.tick + 1);
+	const bars = Math.max(1, Math.ceil(lastTick / ticksPerBar));
+	const total = bars * stepsPerBar;
+	const tracks = /* @__PURE__ */ new Map();
+	let offGrid = 0;
+	file.tracks.forEach((t, track) => {
+		for (const n of t.notes) {
+			const voice = assign(n, `${track}:${n.channel}`);
+			if (!voice) continue;
+			const exact = n.tick / ticksPerStep;
+			const step = Math.round(exact);
+			if (Math.abs(exact - step) > .05) offGrid++;
+			if (step >= total) continue;
+			const st = tracks.get(voice) ?? {
+				voice,
+				steps: Array.from({ length: total }, () => ({
+					on: false,
+					velocity: 1
+				}))
+			};
+			st.steps[step] = {
+				on: true,
+				velocity: Math.round(n.velocity / 127 * 100) / 100
+			};
+			if (n.channel !== 9) {
+				st.notes ??= Array.from({ length: total }, () => null);
+				st.notes[step] = n.note;
+			}
+			tracks.set(voice, st);
+		}
+	});
+	return {
+		tempo: Math.round(tempo * 100) / 100,
+		bars,
+		stepsPerBar,
+		tracks: [...tracks.values()],
+		offGrid
+	};
+}
+/** Strudel code of an imported step track (`s(...)` or `note(...).s(...)`). */
+function stepTrackCode(track, bars) {
+	const tokens = track.steps.map((st, i) => st.on ? track.notes ? String(track.notes[i] ?? 60) : track.voice : "~");
+	const velocities = new Set(track.steps.filter((st) => st.on).map((st) => st.velocity));
+	let code = track.notes ? `note("${tokens.join(" ")}").s("${track.voice}")` : `s("${tokens.join(" ")}")`;
+	if (velocities.size > 1) code += `.gain("${track.steps.map((st) => st.on ? st.velocity : 1).join(" ")}")`;
+	else if (velocities.size === 1 && !velocities.has(1)) code += `.gain(${[...velocities][0]})`;
+	if (bars > 1) code += `.slow(${bars})`;
+	return code;
+}
 // src/core.ts
 /** `defineConfig` for `trommel.config.ts` (identity, typed). */
 function defineConfig(config) {
 	return config;
 }
-export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, envelope, eq3, filter, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, midiToNote, noteToMidi, patternDefinitionOf, patternToEventStream, queryEvents, resolveVoice, reverb, sample, serializeVoiceDefinition, dist_exports as strudelCore, strudelModules, voiceDefinitionOf, voicePool };
+export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, PatternSourceError, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, VoiceRewriteError, addTrack, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, ensureImports, envelope, eq3, filter, findStack, fxCall, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, literal, matchBracket, midiChannels, midiToNote, midiToStepTracks, mixerLiteral, moveTrack, newPatternSource, noteToMidi, parseMidiFile, patternDefinitionOf, patternToEventStream, patternToMidi, queryEvents, removeTrack, replaceTrack, resolveVoice, reverb, sample, serializeVoiceDefinition, setPatternMixer, setPatternNumber, setPatternProperty, stepTrackCode, dist_exports as strudelCore, strudelModules, suggestDrumVoice, updateVoiceSource, voiceArgument, voiceDefinitionOf, voiceFile, voicePool, writeMidiFile };

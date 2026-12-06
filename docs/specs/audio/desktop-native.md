@@ -94,3 +94,42 @@ Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Deskt
 
 - **F3:** Sollen Projekte eine eindeutige Marker-Datei bekommen (z. B. `project.trommel`)? Erst dann sind Dateizuordnung und Doppelklick-Öffnen möglich.
   - Bis zur Entscheidung: Öffnen über Dialog, CLI-Argument und „Zuletzt geöffnet“, ohne Dateizuordnung.
+
+## Implementierungsstand (2026-12-06)
+
+### Teile
+
+| Teil | Wo |
+|---|---|
+| Natives Audio | `crates/amigo-trommel-native-audio` (cpal, rtrb-Queue, Geräte-Manager), `src-tauri/src/audio.rs`, `IpcAudioEngine` in `@amigo/trommel` |
+| Natives MIDI | `src-tauri/src/midi.rs` (midir-Thread mit geplantem Senden), `apps/amigo-trommel/src/lib/midi/native-midi.ts` |
+| Shell | `menu.rs`, `recent.rs`, Single-Instance, Window-State und CLI-Argument in `lib.rs` |
+| Updater | `updater.rs`; Release-Workflows `release.yml` und `release-please.yml`, beschrieben in `docs/RELEASING.md` |
+
+### Akzeptanzkriterien
+
+| AC | Stand |
+|---|---|
+| AC-01 | ✅ in der echten App geprüft (Xvfb): Die Desktop-App nutzt `IpcAudioEngine`, kein `AudioContext`. Hörbare Ausgabe auf echter Hardware ist **nicht geprüft**, der Container hat keine Soundkarte. |
+| AC-02 | ✅ Test: Ein Trigger klingt im nächsten Block. Die IPC-Latenz von Tauri ist nicht gemessen. |
+| AC-03 | ✅ Test: Live-Rendering mit wechselnden Callback-Größen ist bitidentisch zu `render_deterministic`. |
+| AC-04 | ✅ Parameter gehen über dieselbe Queue und wirken im nächsten Block. |
+| AC-05 | ✅ in der App geprüft: „Kein Audiogerät“. Rendern und Analyse laufen weiter. |
+| AC-06 | Implementiert: Wechsel des Default-Geräts oder Stream-Fehler → neuer Stream. Bei anderer Abtastrate wird die Engine neu erzeugt, und `IpcAudioEngine` lädt alles erneut (Generation). Nicht auf Hardware geprüft. |
+| AC-07 | Implementiert über `MidiAccessLike`-Adapter. Ohne MIDI-Gerät im Container nicht end-to-end geprüft. |
+| AC-08 | Implementiert (`tauri-plugin-single-instance`). Nicht manuell geprüft. |
+| AC-09 | ✅ Menü sichtbar (Datei/Bearbeiten/Ansicht/Hilfe). Die Einträge lösen dieselben Aktionen aus wie die Toolbar. |
+| AC-10 | ✅ `recent.json` im App-Config-Verzeichnis. Die Liste steht auf dem Startbildschirm und im Menü; fehlende Ordner sind ausgegraut. |
+| AC-11 | Implementiert: tägliche Prüfung in Release-Builds, abschaltbar im Hilfe-Menü, nur signierte Updates. Noch kein Release, daher nicht end-to-end geprüft. |
+| AC-12 | `release.yml` ist geschrieben, aber noch nicht gelaufen (startet beim ersten Release-Tag). |
+| AC-13 | ✅ Die E2E-Tests der PWA (Chromium) bleiben grün. |
+
+### Implementierungs-Annahmen
+
+- **Allokation im Audio-Thread:** Der Callback blockiert nie, nimmt keinen Lock und allokiert nicht beim Triggern. Ladebefehle (Sample, Voice, Mixer) dürfen dort allozieren und freigeben. Sie sind selten und kommen nur aus dem Editor.
+- **Updater-Schlüssel:**
+  - Wie bei Pincel signiert der organisationsweite Updater-Schlüssel von amigo-labs.
+  - Org-Secret: `TAURI_SIGNING_PRIVATE_KEY`.
+  - Der öffentliche Schlüssel steht in `tauri.conf.json`.
+  - Es braucht kein eigenes Repo-Secret.
+- **Projekt öffnen:** über CLI-Argument, zweiten Start oder „Zuletzt geöffnet“, ohne Dateizuordnung (siehe F3).

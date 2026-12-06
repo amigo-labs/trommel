@@ -215,6 +215,20 @@ export class TauriProjectFs implements ProjectFs {
     return opened ? new TauriProjectFs(opened.name, invoke as Invoke) : undefined;
   }
 
+  /** The project the shell already opened (command line, menu, second start). */
+  static async current(): Promise<TauriProjectFs | undefined> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const opened = await invoke<{ name: string } | null>('project_current');
+    return opened ? new TauriProjectFs(opened.name, invoke as Invoke) : undefined;
+  }
+
+  /** Opens a folder from the recent list. */
+  static async openRecent(path: string): Promise<TauriProjectFs> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const opened = await invoke<{ name: string }>('open_recent', { path });
+    return new TauriProjectFs(opened.name, invoke as Invoke);
+  }
+
   list(dir: string): Promise<FsEntry[]> {
     return this.invoke<FsEntry[]>('project_list', { dir: normalize(dir) });
   }

@@ -4,15 +4,22 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::State;
 use tauri::ipc::Response;
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 /// The currently opened project root.
 #[derive(Default)]
 pub struct ProjectState(Mutex<Option<PathBuf>>);
 
-#[derive(Serialize)]
+impl ProjectState {
+    /// The open project folder, if any.
+    pub fn root(&self) -> Option<PathBuf> {
+        self.0.lock().ok().and_then(|r| r.clone())
+    }
+}
+
+#[derive(Serialize, Clone)]
 pub struct OpenedProject {
     name: String,
 }
@@ -45,22 +52,53 @@ fn root(state: &State<'_, ProjectState>) -> Result<PathBuf, String> {
         .ok_or_else(|| "no project is open".to_owned())
 }
 
-/// Shows a folder picker and opens the chosen folder as project.
-#[tauri::command]
-pub async fn open_project(
-    app: tauri::AppHandle,
-    state: State<'_, ProjectState>,
-) -> Result<Option<OpenedProject>, String> {
-    let Some(folder) = app.dialog().file().blocking_pick_folder() else {
-        return Ok(None);
-    };
-    let path = folder.into_path().map_err(|e| e.to_string())?;
+/// Event: a project was opened from outside the webview (command line,
+/// second app start, menu) — `{ name }`.
+pub const OPENED_EVENT: &str = "trommel://project-opened";
+
+/// Makes `path` the open project.
+pub fn set_root(app: &tauri::AppHandle, path: PathBuf) -> Result<OpenedProject, String> {
+    if !path.is_dir() {
+        return Err(format!("{} is not a folder", path.display()));
+    }
+    let path = path.canonicalize().map_err(|e| e.to_string())?;
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "project".into());
-    *state.0.lock().map_err(|e| e.to_string())? = Some(path);
-    Ok(Some(OpenedProject { name }))
+    let state = app.state::<ProjectState>();
+    *state.0.lock().map_err(|e| e.to_string())? = Some(path.clone());
+    crate::agent::clear_undo(app);
+    crate::recent::add(app, &path);
+    Ok(OpenedProject { name })
+}
+
+/// Opens `path` and tells the editor (command line, second start, menu).
+pub fn open_from_outside(app: &tauri::AppHandle, path: PathBuf) -> Result<(), String> {
+    let opened = set_root(app, path)?;
+    app.emit(OPENED_EVENT, &opened).map_err(|e| e.to_string())
+}
+
+/// Shows a folder picker and opens the chosen folder as project.
+#[tauri::command]
+pub async fn open_project(app: tauri::AppHandle) -> Result<Option<OpenedProject>, String> {
+    let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = folder.into_path().map_err(|e| e.to_string())?;
+    set_root(&app, path).map(Some)
+}
+
+/// The project opened before the editor asked (e.g. from the command line).
+#[tauri::command]
+pub fn project_current(state: State<'_, ProjectState>) -> Option<OpenedProject> {
+    let root = state.root()?;
+    Some(OpenedProject {
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "project".into()),
+    })
 }
 
 #[tauri::command]

@@ -1,7 +1,7 @@
 [package]
 name = "amigo-trommel-desktop"
 description = "amigo-trommel desktop app (Tauri v2)"
-version = "0.1.0"
+version = "0.1.0" # x-release-please-version
 edition = "2024"
 license = "AGPL-3.0-or-later"
 publish = false
@@ -14,9 +14,19 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+getrandom = "0.3"
+serde_json = "1"
+tiny_http = "0.12"
+trommel-agent = { path = "../../../crates/trommel-agent" }
+trommel-mcp = { path = "../../../crates/trommel-mcp" }
+amigo-trommel-native-audio = { path = "../../../crates/amigo-trommel-native-audio" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+midir = "0.11"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
 
 # Standalone workspace: the desktop shell needs system WebView libraries and
 # is built in its own CI job, not with the core workspace.

@@ -34,6 +34,12 @@ export { deserializeVoiceDefinition, serializeVoiceDefinition } from './voice/se
 export { createAudioEngine } from './engine-bridge/create.js';
 export { WebAudioEngine, type WebAudioEngineOptions } from './engine-bridge/web.js';
 export { NativeAudioEngine, type TrommelNativeBridge } from './engine-bridge/native.js';
+export {
+  IpcAudioEngine,
+  type AudioIpcTransport,
+  type IpcMessage,
+  type NativeAudioUpdate,
+} from './engine-bridge/ipc.js';
 export type { MainToWorklet, WorkletToMain } from './engine-bridge/protocol.js';
 
 export {
@@ -73,3 +79,4 @@ export {
 export { AnalysisClient, type AnalysisRequest, type AnalysisResponse } from './analysis/client.js';
 
 export * from './midi/index.js';
+export * from './codegen/index.js';

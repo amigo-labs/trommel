@@ -151,3 +151,53 @@ Im Live-Modus kommen hinzu:
   - MCP-`audio`-Content gibt es nur mit `includeAudio: true`, für Clients, die Audio verarbeiten. Standard ist aus.
 - **F3:** (a) Live-Tools laufen im Tauri-Prozess (Rust und QuickJS). Der Editor lädt geänderte Dateien neu, Undo läuft über Datei-Snapshots.
 - **F4:** LUFS ist nicht Teil von v1. Peak, RMS, Crest-Faktor und Band-Energien reichen.
+
+## Implementierungsstand (2026-12-06)
+
+### Headless-Server: fertig
+
+AC-01 bis AC-08 sind durch `crates/trommel-mcp/tests/server.rs` abgedeckt.
+
+Implementierungs-Annahmen:
+
+- **Projektdateien direkt (statt `FileHost`):**
+  - `trommel-agent` liest und schreibt Projektdateien direkt, aber nur über `Workspace` (Sandbox mit Symlink-Prüfung).
+  - Grund: Trommel-Projekte sind Verzeichnisse von TS-Dateien, es gibt kein In-Memory-Dokument wie bei Pincel.
+  - `amigo-trommel-build` lehnt zusätzlich Modul-Symlinks ab, die aus dem Projekt führen.
+- **Codegen:** `codegen.ts` und `source.ts` liegen jetzt in `@amigo/trommel` (`src/codegen/`). Editor und QuickJS-Bundle nutzen sie gemeinsam.
+- **Pfadformat:** Voice-JSON in den Tools trägt `source.file` projektrelativ. Beim Schreiben wird der Pfad in die dateirelative Form des Editors umgerechnet.
+- **Validierung:** Schreibende Tools werten das Projekt nach dem Schreiben neu aus. Hat die Datei dann Fehler, wird der vorige Stand wiederhergestellt („not written …“).
+- **Messwerte:**
+  - Neu in `amigo-audio-core::analysis::levels`: Peak, RMS, Crest-Faktor, Clipping, DC-Offset, Bandanteile (<250 Hz / 250–2k / 2–6k / >6k) und Centroid, jeweils gesamt und pro Fenster.
+  - Floats werden in Tool-Antworten auf 3 Nachkommastellen gerundet.
+- **`render.voice`:** rendert mit `hold` (Standard 0,5 s) bis zum Release plus `tail` (Standard 1,5 s), bei 48 kHz mit Sinc-Interpolation.
+- **`render.pattern`:** nutzt dieselbe Loop-Renderung wie der Build-Pre-Render.
+- **Kein `file.*`-Tool:** MCP-Clients wie Claude Code haben eigene Datei-Tools; Voice- und Pattern-Quellen liefern `voice.get` und `pattern.get`.
+
+### Live-Desktop
+
+Der Code liegt in `src-tauri/src/agent.rs`, `lib/agent/agent.svelte.ts` und `AgentDialog.svelte`.
+
+Geprüft in der gebauten App (Xvfb, curl gegen den Endpunkt, Klicks per xdotool):
+
+| AC | Stand |
+|---|---|
+| AC-09 | ✅ aus per Default |
+| AC-10 | ✅ nur 127.0.0.1, Dialog mit Token und Befehl |
+| AC-11 | ✅ 401 ohne oder mit falschem Token |
+| AC-12 | ✅ Agent-Tools plus `transport.play`, `transport.stop` und `editor.select` |
+| AC-13 | ✅ `voice.update` → Datei geändert, Editor neu geladen; „↶ Agent“ stellt die Datei wieder her |
+| AC-14 | ✅ „editor busy: a dialog is open“; Timeout nach 30 s implementiert |
+| AC-15 | ✅ „AI verbunden“ mit Trennen |
+| AC-16 | ✅ Der Workspace ist der Projektordner |
+
+Implementierungs-Annahmen:
+
+- **Undo:** Der Editor hatte kein Undo. Agent-Änderungen haben deshalb einen eigenen Undo-Stapel aus Datei-Snapshots:
+  - Er umfasst `.ts`-Quellen und neu angelegte Dateien unter `voices/`, `patterns/` und `samples/`.
+  - Bedienung: Button „↶ Agent (n)“ oder Menü Bearbeiten ▸ „Letzte Agent-Änderung rückgängig“.
+  - Render- und Build-Ausgaben gehören nicht dazu.
+- **Sync mit dem Editor:** Vor jedem Projekt-Tool speichert der Editor offene Änderungen (`flush`), nach schreibenden Tools lädt er neu (`reload`). Beides läuft über ein Request/Reply-Event mit 10 s Timeout.
+- **Transport:** Streamable HTTP mit JSON-Antworten (kein SSE). `GET` liefert 405. Der Server vergibt Sessions über `Mcp-Session-Id`; `DELETE` beendet eine Session. Browser-`Origin` außer localhost wird abgelehnt.
+- **Default-Port:** 39218 (Pincel nutzt 39217). Ist der Port belegt, wählt die App einen freien Port, speichert ihn und weist im Dialog darauf hin.
+- **Sprache:** Die Strings sind nur deutsch. Der Editor hat noch kein i18n-System; Englisch kommt mit einer eigenen i18n-Spec.

@@ -3,8 +3,16 @@
   import { app } from '../project/app-state.svelte.js';
   import { patterns } from '../pattern/pattern-state.svelte.js';
   import { gridToCode } from '../pattern/grid.js';
+  import { onMount } from 'svelte';
+  import { agent } from '../agent/agent.svelte.js';
 
   let { onclose }: { onclose: () => void } = $props();
+
+  // Agent calls fail fast while this dialog is open.
+  onMount(() => {
+    agent.busy('a dialog is open');
+    return () => agent.busy(null);
+  });
 
   let file = $state.raw<MidiFile | null>(null);
   let name = $state('');

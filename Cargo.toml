@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/amigo-audio-core", "crates/amigo-trommel-js", "crates/amigo-trommel-player", "packages/amigo-trommel-build"]
+members = ["crates/amigo-audio-core", "crates/amigo-trommel-js", "crates/amigo-trommel-native-audio", "crates/amigo-trommel-player", "crates/trommel-agent", "crates/trommel-mcp", "packages/amigo-trommel-build"]
 
 [workspace.package]
 publish = false
 license = "AGPL-3.0-or-later"
 edition = "2024"
 repository = "https://github.com/amigo-labs/trommel"
-version = "0.1.0"
+version = "0.1.0" # x-release-please-version
 
 [workspace.lints.rust]
 unsafe_code = "deny"
