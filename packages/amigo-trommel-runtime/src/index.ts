@@ -58,3 +58,16 @@ export {
   type VoicePool,
 } from './pattern/voice-output.js';
 export { midiToNote, noteToMidi } from './pattern/notes.js';
+
+export type * from './analysis/types.js';
+export {
+  analyzeAudio,
+  analyzeBeats,
+  analyzeOnsets,
+  analyzeSilence,
+  encodeWav,
+  sliceInterleaved,
+  sliceRanges,
+  suggestLoopPoints,
+} from './analysis/audio-analysis.js';
+export { AnalysisClient, type AnalysisRequest, type AnalysisResponse } from './analysis/client.js';

@@ -6,7 +6,8 @@
   "type": "module",
   "sideEffects": [
     "./dist/engine-bridge/worklet/polyfill.js",
-    "./dist/engine-bridge/worklet/processor.js"
+    "./dist/engine-bridge/worklet/processor.js",
+    "./dist/analysis/worker.js"
   ],
   "exports": {
     ".": {
@@ -14,7 +15,8 @@
       "default": "./dist/index.js"
     },
     "./worklet": "./dist/engine-bridge/worklet/processor.js",
-    "./wasm": "./dist/wasm/amigo_audio_core_bg.wasm"
+    "./wasm": "./dist/wasm/amigo_audio_core_bg.wasm",
+    "./analysis-worker": "./dist/analysis/worker.js"
   },
   "files": [
     "dist"
