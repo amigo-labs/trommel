@@ -1,7 +1,10 @@
 // Public API of amigo-trommel-runtime (`@amigo/trommel`).
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- ships the Strudel typings
+/// <reference path="./pattern/strudel.d.ts" />
 
 export type * from './types/voice.js';
 export type * from './types/engine.js';
+export type * from './types/pattern.js';
 export { AudioEngineError, VoiceDefinitionError, VoiceLoadError } from './types/errors.js';
 
 export { defineVoice, isVoice, voiceDefinitionOf, type VoiceInput } from './voice/define-voice.js';
@@ -41,3 +44,17 @@ export {
   type DecodedAudio,
   type SpectrogramData,
 } from './audio/core-wasm.js';
+
+export { definePattern, isStrudelPattern, isTrommelPattern, patternDefinitionOf, DEFAULT_TEMPO } from './pattern/define-pattern.js';
+export { cyclesPerSecond, patternToEventStream, queryEvents } from './pattern/events.js';
+export { PatternPlayer, type PatternPlayerOptions } from './pattern/player.js';
+export { initStrudel, strudelModules } from './pattern/strudel-bridge.js';
+export {
+  hapToTrigger,
+  resolveVoice,
+  STRUDEL_ALIASES,
+  voicePool,
+  type VoiceInfo,
+  type VoicePool,
+} from './pattern/voice-output.js';
+export { midiToNote, noteToMidi } from './pattern/notes.js';
