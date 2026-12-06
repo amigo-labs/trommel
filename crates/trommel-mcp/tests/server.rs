@@ -219,6 +219,12 @@ fn invalid_edits_are_not_written() {
         json!({ "project": "demo", "id": "kick", "patch": { "source": { "file": "samples/missing.wav" } } }),
     ));
     assert!(e.contains("does not exist"), "{e}");
+    let e = err_text(&call(
+        &mut s,
+        "voice.update",
+        json!({ "project": "demo", "id": "kick", "patch": { "gain": 0.5 } }),
+    ));
+    assert!(e.contains("unknown voice field(s): gain"), "{e}");
 }
 
 #[test]
@@ -229,7 +235,7 @@ fn voice_create_and_pattern_create() {
         "voice.create",
         json!({
             "project": "demo", "id": "tom",
-            "definition": { "kind": "sample", "source": { "kind": "sample", "file": "samples/drums/kick-808.wav" }, "gain": 0.8 }
+            "definition": { "kind": "sample", "source": { "kind": "sample", "file": "samples/drums/kick-808.wav" } }
         }),
     ));
     assert_eq!(v["file"], "voices/tom.ts");

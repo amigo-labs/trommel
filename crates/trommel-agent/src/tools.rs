@@ -211,6 +211,31 @@ fn to_file_view(root: &Path, file: &str, def: &Value) -> Result<Value, AgentErro
         AgentError::new("definition.source.file (project-relative sample path) is required")
     })?;
     let sample = amigo_trommel_js::normalize(sample);
+    // Unknown keys would be dropped silently by the parser: refuse them.
+    const KNOWN: &[&str] = &[
+        "kind",
+        "source",
+        "modulation",
+        "filter",
+        "fx",
+        "externalParams",
+        "paramBindings",
+        "polyphony",
+    ];
+    if let Some(obj) = def.as_object() {
+        let unknown: Vec<&str> = obj
+            .keys()
+            .map(String::as_str)
+            .filter(|k| !KNOWN.contains(k))
+            .collect();
+        if !unknown.is_empty() {
+            return Err(AgentError::new(format!(
+                "unknown voice field(s): {}; a voice has {}. Levels are set per pattern in the mixer (mixer.update tracks.<voice>.gain) or per trigger (velocity).",
+                unknown.join(", "),
+                KNOWN[1..].join(", ")
+            )));
+        }
+    }
     VoiceDefinition::from_json(&def.to_string())
         .map_err(|e| AgentError::new(format!("invalid voice definition: {e}")))?;
     if !root.join(&sample).is_file() {

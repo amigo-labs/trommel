@@ -22,7 +22,13 @@ A voice plays one sample through a fixed chain:
 2. Modulation: envelopes and LFOs on targets such as `amp`, `pitch` and `filter.cutoff`.
 3. Filter (`lowpass`/`highpass`/`bandpass`/`notch`).
 4. FX slots: distortion, delay, reverb, chorus, bitcrusher, eq3.
-5. Gain/pan, then polyphony.
+5. Polyphony (`poly`/`mono`, stealing).
+
+A voice has no static gain. Loudness comes from:
+
+- the trigger's `velocity` and `pan`
+- `amp` envelopes
+- per pattern, the mixer's track `gain`
 
 `externalParams` lists the parameters the game sets at runtime.
 
