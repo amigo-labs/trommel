@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel — Voice-Modus
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # Voice-Modus
@@ -438,6 +438,31 @@ Diese Features sind in Phase 1 *nicht* enthalten:
 - **Oszillator-Sources** (synthese-from-scratch, Sfxr-Style)
 - **Custom-Effekte** als WebAssembly-Plugins
 - **Legacy-Import** von Sfxr-/SoundFont-Files
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+### Projektzugriff im Editor
+
+- **Web (PWA):** Projektordner werden über die File System Access API geöffnet (`showDirectoryPicker`, derzeit nur Chromium-Browser). Ohne diese API bleibt nur das schreibgeschützte Demo-Projekt. Es wird nichts in Browser-Storage persistiert.
+- **Desktop (Tauri v2):** gleiche `ProjectFs`-Schnittstelle über Tauri-fs. Die Tauri-Shell und die native Audio-Bridge (cpal + rquickjs) folgen mit `amigo-trommel-runtime` Schritt 13. Bis dahin ist die Web-Version die Referenz.
+
+### Voice-Dateien auswerten
+
+- Alle `.ts`-Dateien unter `voices/` werden im Editor mit SWC (`@swc/wasm-web`, lazy geladen) zu JS transpiliert und ausgewertet. `@amigo/trommel` wird auf die Runtime des Editors gemappt, relative Imports werden aufgelöst. Import-Zyklen sind ein Fehler.
+- **Voice-Id = Export-Name.** Jede exportierte `Voice` ist eine Voice; `index.ts`-Dateien gelten als Re-Exports und werden nicht doppelt gezählt. Doppelte Ids sind ein Fehler.
+- Der Sample-Pfad in `sample({ file })` ist relativ zur Voice-Datei. Der Editor lädt das Sample unter dem projekt-relativen Pfad (`samples/drums/kick.wav`) in die Engine.
+- Fehler beim Auswerten (Syntax, fehlende Samples, Validierung) werden pro Datei im Voice-Browser angezeigt, statt das Laden abzubrechen.
+
+### Sample-Import
+
+- Import kopiert die Datei nach `samples/<gruppe>/` und erzeugt `voices/<gruppe>/<id>.ts` mit `defineVoice({ source: sample({ file }) })`. Gruppe = Ordner der aktuell gewählten Voice. Die Id wird aus dem Dateinamen in camelCase gebildet (`Kick 808.wav` → `kick808`), Kollisionen bekommen eine Zahl angehängt.
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1. Sample-Import + Basis-Playback | ✅ (Web-Editor: Projekt öffnen, Voice-Browser, Sample-Import, Waveform, Trigger, Loop, Output-Meter und Master-Gain) |
+| 2.–12. | offen |
 
 ## Implementierungs-Reihenfolge
 
