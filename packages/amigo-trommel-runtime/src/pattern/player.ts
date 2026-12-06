@@ -1,5 +1,5 @@
 import type { AudioEngine } from '../types/engine.js';
-import type { PatternDefinition } from '../types/pattern.js';
+import type { PatternDefinition, PatternEvent } from '../types/pattern.js';
 import { DEFAULT_TEMPO } from './define-pattern.js';
 import { cyclesPerSecond, queryEvents } from './events.js';
 import type { VoicePool } from './voice-output.js';
@@ -13,6 +13,8 @@ export interface PatternPlayerOptions {
   startDelay?: number;
   /** Called once per unknown sound name. */
   onUnknownSound?: (sound: string) => void;
+  /** Called for every scheduled trigger (e.g. to mirror it to MIDI out). */
+  onEvent?: (event: PatternEvent, time: number) => void;
 }
 
 /**
@@ -98,6 +100,7 @@ export class PatternPlayer {
       const time = this.#start + e.time;
       const id = this.engine.trigger(e.voice, e.params, time);
       this.engine.release(id, time + e.duration);
+      this.options.onEvent?.(e, time);
     }
     for (const s of unknown) {
       if (!this.#reported.has(s)) {

@@ -71,3 +71,5 @@ export {
   suggestLoopPoints,
 } from './analysis/audio-analysis.js';
 export { AnalysisClient, type AnalysisRequest, type AnalysisResponse } from './analysis/client.js';
+
+export * from './midi/index.js';
