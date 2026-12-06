@@ -1,0 +1,22 @@
+[package]
+name = "trommel-mcp"
+description = "MCP server (stdio) that lets agents edit, render and analyse amigo-trommel projects"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "trommel-mcp"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+trommel-agent = { path = "../trommel-agent" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
