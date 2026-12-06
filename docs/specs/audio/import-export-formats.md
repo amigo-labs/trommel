@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel — Import/Export-Formate
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # Import/Export-Formate
@@ -383,6 +383,19 @@ Modernerer Sampler-Standard. Konvertierung ähnlich zu SoundFont.
 
 - Bricht das Source-of-Truth-Modell
 - Phase 2 evaluiert eventuell WebAssembly-Plugin-System
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1. WAV Import + Export | ✅ |
+| 2./3./5./7. OGG Vorbis, FLAC, MP3, AIFF Import | ✅ (symphonia) |
+| 4./6./8. Opus-, OGG-, MP3-Encoding | offen (braucht native Encoder; Build-Tool schreibt WAV) |
+| 9./10. MIDI Import/Export | ✅ (siehe `amigo-trommel-runtime.md`, Abschnitt MIDI) |
+| 11. JSON-Event-Stream Export | ✅ (`patternToEventStream`) |
+| 12.–17. Strudel-Standalone-Export, Voice-Bundle (ZIP), npm-Export, Waveform-/Spektrogramm-/Pattern-Plot-Export | offen |
+
+Opus-Import ist mit symphonia nicht möglich (kein Opus-Decoder); dafür wird ebenfalls ein nativer Decoder nötig.
 
 ## Implementierungs-Reihenfolge
 

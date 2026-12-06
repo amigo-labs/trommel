@@ -388,8 +388,8 @@ Diese Features sind in Phase 1 *nicht* enthalten:
 | 1.–8. Grid, Strudel-Codegen, Code-View, Sync, Kompatibilitäts-Erkennung, Velocity, Probability, Sub-Steps | ✅ (Sub-Steps über Auflösung) |
 | 9. Multi-Track-Waveform-View | teilweise (Pattern-Plot) |
 | 10.–13. Mixer, Bus-FX, Master-FX, Swing/Humanize | ✅ |
-| 14. MIDI-Sync und -Trigger | offen (Phase 10) |
-| 15. Pattern-Import (MIDI, Strudel-Snippets) | offen (Phase 10) |
+| 14. MIDI-Sync und -Trigger | teilweise: MIDI-Pads (GM) triggern Voices, Pattern-Events gehen an MIDI-Out; MIDI-Clock offen |
+| 15. Pattern-Import (MIDI, Strudel-Snippets) | ✅ MIDI-Import mit Voice-Zuordnung; Strudel-Snippets per Code-View |
 
 ## Implementierungs-Reihenfolge
 

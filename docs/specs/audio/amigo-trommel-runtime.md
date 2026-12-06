@@ -503,6 +503,15 @@ export class AudioEngineError extends Error {
 - Variante 1 aus `pattern-mode.md` (`stack(kick.trigger())`) wird nicht unterstützt, weil `trigger()` sofort auslöst und kein Pattern liefert; Voices werden in Patterns per `s("kick")` angesprochen.
 - Static-Pre-Evaluation: `patternToEventStream(def, pool, cycles)` liefert den JSON-Event-Stream aus `import-export-formats.md`.
 
+### MIDI (Phase-10-Annahmen)
+
+- `@amigo/trommel` exportiert die MIDI-API direkt (statt eines Unterpfads `@amigo/trommel/midi`): `createMidiInput`, `createMidiOutput`, `listMidiDevices` (Web MIDI; `MIDIAccess` injizierbar), `parseMidiFile`/`writeMidiFile` (SMF Format 0/1, Format 1 beim Schreiben, Track 0 = Tempo-Map), `patternToMidi`, `midiChannels`, `midiToStepTracks`, `stepTrackCode` und die GM-Drum-Tabellen.
+- **Export:** eine Spur pro Voice. Drum-Voices (Name oder Strudel-Alias in der GM-Tabelle, z. B. `kick` → 36, `snare` → 38, `hihat` → 42) auf Kanal 10, alle anderen auf eigenen Kanälen mit Note `rootNote + pitch`. Velocity = `velocity × 127`. CC-Export externer Parameter entfällt in Phase 1.
+- **Import:** Ein Takt (4 Viertel) = ein Strudel-Cycle; Noten werden auf 16tel quantisiert (Anzahl abweichender Noten wird gemeldet). Drum-Kanäle werden pro Notennummer (GM-Vorschlag) einer Voice zugeordnet, andere Kanäle als Ganzes; melodische Spuren werden zu `note("36 ~ 43 ~").s("bass")`. Mehrtaktige Imports erhalten `.slow(n)` und sind damit Code-only.
+- **MIDI-In im Editor:** Im Modus „In → Voice" spielt jede Note die gewählte Voice mit `pitch = note − rootNote`; im Modus „In → Pads" (und immer auf Kanal 10) lösen GM-Drum-Noten die passende Voice aus.
+- **MIDI-Out:** `PatternPlayer` meldet jedes geplante Event (`onEvent`); der Editor sendet es zeitgestempelt an den gewählten Ausgang. MIDI-Clock-Sync ist offen.
+- **Native (`midir`):** Die Rust-Seite folgt mit der Tauri-Shell; in der Runtime ist bisher nur Web MIDI implementiert.
+
 ## Implementierungsstand
 
 | Schritt | Stand |
@@ -515,6 +524,7 @@ export class AudioEngineError extends Error {
 | 9.–11. Strudel-Integration, `definePattern()`, Pattern-Eval → Voice-Trigger | ✅ |
 | 12. NativeAudioEngine (TS-Seite) | ✅; Rust-Seite (rquickjs) folgt mit Tauri |
 | 14. Audio-Analyse-API | ✅ (`analyzeAudio`, `analyzeBeats`, `analyzeOnsets`, `suggestLoopPoints`, `analyzeSilence`, `AnalysisClient` für Web Worker; Eingabe: kodierte Datei oder Mono-Samples) |
+| 15. MIDI-Integration | ✅ Web MIDI, SMF, Pattern-Export/-Import; native `midir`-Bridge offen |
 | 16. Static-Pattern-Pre-Evaluation | ✅ (`patternToEventStream`) |
 | übrige Schritte | offen |
 
