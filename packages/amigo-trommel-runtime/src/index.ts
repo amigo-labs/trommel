@@ -28,3 +28,5 @@ export { createAudioEngine } from './engine-bridge/create.js';
 export { WebAudioEngine, type WebAudioEngineOptions } from './engine-bridge/web.js';
 export { NativeAudioEngine, type TrommelNativeBridge } from './engine-bridge/native.js';
 export type { MainToWorklet, WorkletToMain } from './engine-bridge/protocol.js';
+
+export { decodeAudio, initCoreWasm, type DecodedAudio } from './audio/core-wasm.js';
