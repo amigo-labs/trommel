@@ -151,3 +151,29 @@ Im Live-Modus kommen hinzu:
   - MCP-`audio`-Content gibt es nur mit `includeAudio: true`, für Clients, die Audio verarbeiten. Standard ist aus.
 - **F3:** (a) Live-Tools laufen im Tauri-Prozess (Rust und QuickJS). Der Editor lädt geänderte Dateien neu, Undo läuft über Datei-Snapshots.
 - **F4:** LUFS ist nicht Teil von v1. Peak, RMS, Crest-Faktor und Band-Energien reichen.
+
+## Implementierungsstand (2026-12-06)
+
+### Headless-Server: fertig
+
+AC-01 bis AC-08 sind durch `crates/trommel-mcp/tests/server.rs` abgedeckt.
+
+Implementierungs-Annahmen:
+
+- **Projektdateien direkt (statt `FileHost`):**
+  - `trommel-agent` liest und schreibt Projektdateien direkt, aber nur über `Workspace` (Sandbox mit Symlink-Prüfung).
+  - Grund: Trommel-Projekte sind Verzeichnisse von TS-Dateien, es gibt kein In-Memory-Dokument wie bei Pincel.
+  - `amigo-trommel-build` lehnt zusätzlich Modul-Symlinks ab, die aus dem Projekt führen.
+- **Codegen:** `codegen.ts` und `source.ts` liegen jetzt in `@amigo/trommel` (`src/codegen/`). Editor und QuickJS-Bundle nutzen sie gemeinsam.
+- **Pfadformat:** Voice-JSON in den Tools trägt `source.file` projektrelativ. Beim Schreiben wird der Pfad in die dateirelative Form des Editors umgerechnet.
+- **Validierung:** Schreibende Tools werten das Projekt nach dem Schreiben neu aus. Hat die Datei dann Fehler, wird der vorige Stand wiederhergestellt („not written …“).
+- **Messwerte:**
+  - Neu in `amigo-audio-core::analysis::levels`: Peak, RMS, Crest-Faktor, Clipping, DC-Offset, Bandanteile (<250 Hz / 250–2k / 2–6k / >6k) und Centroid, jeweils gesamt und pro Fenster.
+  - Floats werden in Tool-Antworten auf 3 Nachkommastellen gerundet.
+- **`render.voice`:** rendert mit `hold` (Standard 0,5 s) bis zum Release plus `tail` (Standard 1,5 s), bei 48 kHz mit Sinc-Interpolation.
+- **`render.pattern`:** nutzt dieselbe Loop-Renderung wie der Build-Pre-Render.
+- **Kein `file.*`-Tool:** MCP-Clients wie Claude Code haben eigene Datei-Tools; Voice- und Pattern-Quellen liefern `voice.get` und `pattern.get`.
+
+### Live-Desktop: offen
+
+Siehe `desktop-native.md`.
