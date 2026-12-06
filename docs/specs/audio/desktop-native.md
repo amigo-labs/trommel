@@ -145,6 +145,13 @@ Die Datei liegt im Projektwurzelordner neben `trommel.config.ts` und enthält JS
 | AC-11 | Implementiert: tägliche Prüfung in Release-Builds, abschaltbar im Hilfe-Menü, nur signierte Updates. Noch kein Release, daher nicht end-to-end geprüft. |
 | AC-12 | `release.yml` ist geschrieben, aber noch nicht gelaufen (startet beim ersten Release-Tag). |
 | AC-13 | ✅ Die E2E-Tests der PWA (Chromium) bleiben grün. |
+| AC-14 | Unter Windows/Linux per Argument und Single-Instance, unter macOS per `RunEvent::Opened`; Dateizuordnung über `bundle.fileAssociations`. Der Start mit `…/project.trommel` als Argument ist in der App geprüft. Der Doppelklick selbst braucht ein installiertes Bundle und ist nicht geprüft. |
+| AC-15 | ✅ in der App geprüft. |
+| AC-16 | ✅ in der App geprüft: Die Statusleiste zeigt `project.trommel: not an amigo-trommel project …`, das Projekt bleibt zu. |
+| AC-17 | ✅ Test und manuell geprüft. |
+| AC-18 | ✅ manuell geprüft. |
+| AC-19 | ✅ |
+| Marker anlegen | ✅ in der App geprüft: Der Button erscheint nur ohne Marker, ein Klick schreibt die Datei, danach verschwindet der Button. |
 
 ### Implementierungs-Annahmen
 
