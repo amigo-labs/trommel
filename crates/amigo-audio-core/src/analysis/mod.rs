@@ -6,12 +6,14 @@
 
 mod beats;
 mod flux;
+mod levels;
 mod loops;
 mod onsets;
 mod silence;
 mod spectrogram;
 
 pub use beats::{BeatAnalysis, BeatMarker, MAX_BPM, MIN_BPM, analyze_beats};
+pub use levels::{BANDS, BandEnergies, LevelAnalysis, LevelWindow, analyze_levels, band_energies};
 pub use loops::{LoopMethod, LoopPointPair, LoopPointSuggestions, suggest_loop_points};
 pub use onsets::{MIN_ONSET_DISTANCE_SECS, OnsetAnalysis, OnsetMarker, analyze_onsets};
 pub use silence::{
