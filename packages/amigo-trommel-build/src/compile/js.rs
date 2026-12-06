@@ -35,7 +35,16 @@ impl SourceProvider for ProjectProvider {
     }
 
     fn load(&mut self, name: &str) -> std::result::Result<String, String> {
-        let ts = std::fs::read_to_string(self.root.join(name)).map_err(|e| e.to_string())?;
+        // Symlinks must not lead out of the project (agent sandbox).
+        let path = self.root.join(name);
+        let inside = match (path.canonicalize(), self.root.canonicalize()) {
+            (Ok(p), Ok(r)) => p.starts_with(r),
+            _ => false,
+        };
+        if !inside {
+            return Err(format!("{name}: outside the project"));
+        }
+        let ts = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         transpile(&ts, name).map_err(|e| e.to_string())
     }
 }
