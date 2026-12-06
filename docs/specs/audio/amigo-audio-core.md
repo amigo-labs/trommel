@@ -539,7 +539,7 @@ Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch":
 | 13. Send-Routing im Mixer | ✅ |
 | 14. Audio-Analyse | ✅ (siehe `audio-analysis.md`) |
 | 15. Determinismus-Test-Suite | ✅ (Kick, Pattern, volle DSP-Kette mit Sinc) |
-| 16. Performance-Benchmarks | offen (Phase 12) |
+| 16. Performance-Benchmarks | ✅ `cargo bench -p amigo-audio-core` (CI): Trigger 0,008 ms, 256 Voices 36 % / mit 2 FX 65 % des 128-Frame-Budgets @ 44,1 kHz, 30 s Analyse 0,13 s |
 | 17. Native-API für Engine | ✅ (Crate-Root-Re-Exports; Bundle-Wiedergabe in `crates/amigo-trommel-player`) |
 
 ## Implementierungs-Reihenfolge

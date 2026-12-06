@@ -1,8 +1,8 @@
 ---
 title: amigo-trommel
-status: draft
+status: implementing
 phase: 1
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # amigo-trommel
@@ -286,6 +286,25 @@ Komplettes Tool mit Voice- und Pattern-Modus, Engine-Export, klassische Audio-An
 - Audacity-Style UX
 
 **Voraussetzung:** Pincel zu v1.0 bringen, bevor Trommel-Implementation startet.
+
+### Implementierungsstand Phase 1
+
+| Phase | Stand |
+|---|---|
+| 1. amigo-audio-core Basis | ✅ |
+| 2. Runtime Voice-API | ✅ |
+| 3. Voice-Modus minimal | ✅ |
+| 4. DSP-Erweiterungen | ✅ |
+| 5. Voice-Modus Vollausbau | ✅ (freie Marker nur in der Session) |
+| 6. Strudel-Integration | ✅ |
+| 7. Pattern-Modus | ✅ (Pattern-Plot statt Live-Multi-Track-Waveform) |
+| 8. Audio-Analyse | ✅ (persistente User-Marker offen) |
+| 9. amigo-trommel-build MVP | ✅ (Audio als WAV; Opus/OGG offen) |
+| 10. MIDI | ✅ Web MIDI, SMF; MIDI-Clock und native `midir` offen |
+| 11. Engine-Integration | ✅ Trommel-Seite (`amigo-trommel-player`); Einbindung im amigo-engine-Repository offen |
+| 12. Polishing | Benchmarks, PWA-Service-Worker, Tauri-v2-Shell mit nativem Projektzugriff |
+
+**Desktop (Tauri v2):** `apps/amigo-trommel/src-tauri` stellt den Projektordner nativ bereit (Befehle sind auf den gewählten Ordner beschränkt). Audio läuft in der Desktop-App vorerst über Web Audio/AudioWorklet in der Webview. Native Ausgabe über cpal plus QuickJS-Bridge ist offen, ebenso Release-Bundling und Signierung.
 
 ### Phase 2 (Erweiterungen, separate Specs)
 

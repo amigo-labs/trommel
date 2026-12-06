@@ -21,7 +21,10 @@ Game audio authoring: sample-based voices, Strudel patterns and engine integrati
 |---|---|
 | `crates/amigo-audio-core` | Rust DSP and voice runtime (native + WASM) |
 | `packages/amigo-trommel-runtime` | `@amigo/trommel`: voice API, engine bridges (AudioWorklet, QuickJS) |
-| `apps/amigo-trommel` | Editor (Svelte 5, Vite) |
+| `crates/amigo-trommel-js` | Embedded QuickJS-NG host (runtime bundle, native engine bridge) |
+| `crates/amigo-trommel-player` | Loads and plays `.trommel` bundles (engine integration) |
+| `packages/amigo-trommel-build` | `amigo-trommel-build` CLI (bundle build, pre-rendering) |
+| `apps/amigo-trommel` | Editor (Svelte 5, Vite; PWA and Tauri v2 desktop shell) |
 | `examples/demo.trommel` | Example project |
 
 ## Development
@@ -34,7 +37,11 @@ pnpm install
 pnpm build:wasm                   # amigo-audio-core → WASM + JS glue
 pnpm build && pnpm test           # TypeScript packages and editor
 pnpm --filter amigo-trommel dev   # editor at http://localhost:5173
+cargo run -p amigo-trommel-build -- build examples/demo.trommel   # .trommel bundle
+cargo bench -p amigo-audio-core   # performance targets
 ```
+
+The desktop shell (`apps/amigo-trommel/src-tauri`) needs the Tauri v2 system libraries (e.g. `libwebkit2gtk-4.1-dev` on Linux) and runs with `pnpm --filter amigo-trommel tauri dev`.
 
 ## License
 

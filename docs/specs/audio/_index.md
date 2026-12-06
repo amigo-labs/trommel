@@ -11,7 +11,18 @@ Diese Spec-Sammlung beschreibt **amigo-trommel**, ein TypeScript-natives Game-Au
 
 ## Status
 
-Phase 1, alle Specs `draft`. Voraussetzung für Implementation: **Pincel zu v1.0 bringen**.
+Phase 1 in Umsetzung (Pincel steht auf v1.21, die Voraussetzung ist erfüllt). Stand je Spec:
+
+| Spec | Status |
+|---|---|
+| amigo-audio-core | implementing (alle Schritte umgesetzt, `stable` nach grüner CI) |
+| amigo-trommel-runtime | implementing (Tauri-Integration offen) |
+| amigo-trommel-build | implementing (Opus/OGG offen) |
+| voice-mode | implementing |
+| pattern-mode | implementing |
+| audio-analysis | implementing (persistente User-Marker offen) |
+| import-export-formats | implementing (Encoder, ZIP/npm/Bild-Exporte offen) |
+| amigo-trommel | implementing |
 
 ## Spec-Dokumente
 
