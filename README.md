@@ -48,6 +48,7 @@ The desktop app (`apps/amigo-trommel/src-tauri`) plays audio natively (cpal) and
 - Linux needs the Tauri v2 system libraries and ALSA headers (`libwebkit2gtk-4.1-dev`, `libasound2-dev`).
 - Run it with `pnpm --filter amigo-trommel tauri dev`.
 - `amigo-trommel <project folder>` opens a project directly.
+- Double-clicking a project's `project.trommel` marker also opens it. Create the marker with `amigo-trommel-build init`, or via the editor's "Marker anlegen" button.
 - Releases are described in `docs/RELEASING.md`.
 
 ## Agents (MCP)

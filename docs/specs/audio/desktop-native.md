@@ -34,7 +34,7 @@ Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Deskt
    - Natives Menü (macOS App-Menü; Windows/Linux Fenster-Menü) mit Datei ▸ Projekt öffnen/Zuletzt geöffnet/Build, Bearbeiten ▸ Rückgängig/Wiederholen, Ansicht, Hilfe.
    - Single-Instance (`tauri-plugin-single-instance`): ein zweiter Start öffnet das Projekt im laufenden Fenster.
    - Projekt per CLI-Argument öffnen: `amigo-trommel <projektordner>`.
-   - Dateizuordnung für `trommel.config.ts` ist **nicht** sinnvoll (generischer Dateiname). Siehe Frage F3.
+   - Marker-Datei `project.trommel` im Projektordner (F3). Das Betriebssystem ordnet die Endung `.trommel` der App zu, und ein Doppelklick öffnet den Ordner, in dem die Datei liegt.
    - „Zuletzt geöffnet"-Liste in einer JSON-Datei im App-Config-Verzeichnis, nicht im Browser-Storage.
    - Fensterzustand (Größe/Position) wird gespeichert.
 5. **Updater und Release:**
@@ -88,12 +88,34 @@ Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Deskt
 
 - **F1:** Natives Audio über cpal im Tauri-Prozess.
 - **F2:** Updater und Release laufen wie bei Pincel über GitHub Releases und release-please, mit signiertem Updater.
-  - Der Signierschlüssel liegt als Repo-Secret `TAURI_SIGNING_PRIVATE_KEY`; der Owner legt ihn an.
+  - Signiert wird mit dem organisationsweiten Updater-Schlüssel von amigo-labs (Org-Secret `TAURI_SIGNING_PRIVATE_KEY`, wie bei Pincel).
+- **F3 (2026-12-06):** Projekte bekommen die Marker-Datei `project.trommel`.
 
-## Offene Fragen
+## Marker-Datei `project.trommel`
 
-- **F3:** Sollen Projekte eine eindeutige Marker-Datei bekommen (z. B. `project.trommel`)? Erst dann sind Dateizuordnung und Doppelklick-Öffnen möglich.
-  - Bis zur Entscheidung: Öffnen über Dialog, CLI-Argument und „Zuletzt geöffnet“, ohne Dateizuordnung.
+Die Datei liegt im Projektwurzelordner neben `trommel.config.ts` und enthält JSON:
+
+```json
+{ "format": "amigo-trommel-project", "formatVersion": 1 }
+```
+
+- **Nur Kennzeichnung:**
+  - Name, Version und Build-Optionen bleiben in `trommel.config.ts`; TS ist Source-of-Truth.
+  - Unbekannte Felder werden ignoriert.
+  - Ein höheres `formatVersion` als das bekannte wird mit einer Warnung trotzdem geöffnet.
+- **Rückwärtskompatibel:** Ordner ohne Marker, aber mit `trommel.config.ts`, `voices/` oder `patterns/` bleiben gültige Projekte.
+- **Anlegen:**
+  - `amigo-trommel-build init [ordner]` legt den Marker an, ohne andere Dateien anzufassen.
+  - Die Desktop-App bietet „Marker anlegen“ an, wenn ein Projekt ohne Marker geöffnet ist. Sie legt ihn nie ungefragt an.
+
+### Akzeptanzkriterien Marker
+
+- AC-14: Ein Doppelklick auf `project.trommel` öffnet die App mit diesem Projekt, bzw. das laufende Fenster öffnet es. Das gilt unter Windows/Linux per Argument und unter macOS per Open-Event.
+- AC-15: `amigo-trommel <pfad>/project.trommel` und `amigo-trommel <ordner>` öffnen dasselbe Projekt.
+- AC-16: Eine Marker-Datei mit ungültigem JSON oder falschem `format` wird mit klarer Fehlermeldung abgelehnt, nicht stillschweigend geöffnet.
+- AC-17: `amigo-trommel-build init` legt den Marker an. Ein vorhandener Marker bleibt unverändert, und der Befehl endet ohne Fehler.
+- AC-18: `amigo-trommel-build validate` warnt, wenn der Marker fehlt.
+- AC-19: Das Demo-Projekt hat einen Marker.
 
 ## Implementierungsstand (2026-12-06)
 
@@ -123,6 +145,13 @@ Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Deskt
 | AC-11 | Implementiert: tägliche Prüfung in Release-Builds, abschaltbar im Hilfe-Menü, nur signierte Updates. Noch kein Release, daher nicht end-to-end geprüft. |
 | AC-12 | `release.yml` ist geschrieben, aber noch nicht gelaufen (startet beim ersten Release-Tag). |
 | AC-13 | ✅ Die E2E-Tests der PWA (Chromium) bleiben grün. |
+| AC-14 | Unter Windows/Linux per Argument und Single-Instance, unter macOS per `RunEvent::Opened`; Dateizuordnung über `bundle.fileAssociations`. Der Start mit `…/project.trommel` als Argument ist in der App geprüft. Der Doppelklick selbst braucht ein installiertes Bundle und ist nicht geprüft. |
+| AC-15 | ✅ in der App geprüft. |
+| AC-16 | ✅ in der App geprüft: Die Statusleiste zeigt `project.trommel: not an amigo-trommel project …`, das Projekt bleibt zu. |
+| AC-17 | ✅ Test und manuell geprüft. |
+| AC-18 | ✅ manuell geprüft. |
+| AC-19 | ✅ |
+| Marker anlegen | ✅ in der App geprüft: Der Button erscheint nur ohne Marker, ein Klick schreibt die Datei, danach verschwindet der Button. |
 
 ### Implementierungs-Annahmen
 
@@ -132,4 +161,4 @@ Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Deskt
   - Org-Secret: `TAURI_SIGNING_PRIVATE_KEY`.
   - Der öffentliche Schlüssel steht in `tauri.conf.json`.
   - Es braucht kein eigenes Repo-Secret.
-- **Projekt öffnen:** über CLI-Argument, zweiten Start oder „Zuletzt geöffnet“, ohne Dateizuordnung (siehe F3).
+- **Projekt öffnen:** über Dialog, CLI-Argument, zweiten Start, „Zuletzt geöffnet“ und Doppelklick auf `project.trommel` (F3).

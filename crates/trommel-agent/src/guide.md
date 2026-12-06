@@ -8,6 +8,7 @@ edit them exactly like the editor does.
 
 ```
 my-game.trommel/
+├── project.trommel        # marker: identifies the folder as a project
 ├── trommel.config.ts      # name, version, build options
 ├── voices/**/*.ts         # export const kick = defineVoice({...})
 ├── patterns/*.ts          # export default definePattern({...}) or stack(...)

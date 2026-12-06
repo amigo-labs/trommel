@@ -90,6 +90,7 @@ dependencies = [
 name = "amigo-trommel-desktop"
 version = "0.1.0"
 dependencies = [
+ "amigo-trommel-build",
  "amigo-trommel-native-audio",
  "getrandom 0.3.4",
  "midir",

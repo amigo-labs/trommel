@@ -10,9 +10,17 @@ use tauri_plugin_dialog::DialogExt;
 
 /// The currently opened project root.
 #[derive(Default)]
-pub struct ProjectState(Mutex<Option<PathBuf>>);
+pub struct ProjectState(Mutex<Option<PathBuf>>, Mutex<Option<String>>);
 
 impl ProjectState {
+    /// Remembers why the project from the command line could not be opened
+    /// (reported to the editor by `project_current`).
+    pub fn set_startup_error(&self, error: String) {
+        if let Ok(mut e) = self.1.lock() {
+            *e = Some(error);
+        }
+    }
+
     /// The open project folder, if any.
     pub fn root(&self) -> Option<PathBuf> {
         self.0.lock().ok().and_then(|r| r.clone())
@@ -20,8 +28,21 @@ impl ProjectState {
 }
 
 #[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenedProject {
     name: String,
+    /// Whether `project.trommel` exists (the editor offers to create it).
+    has_marker: bool,
+}
+
+fn opened(root: &Path) -> OpenedProject {
+    OpenedProject {
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "project".into()),
+        has_marker: root.join(amigo_trommel_build::marker::FILE).is_file(),
+    }
 }
 
 #[derive(Serialize)]
@@ -56,21 +77,18 @@ fn root(state: &State<'_, ProjectState>) -> Result<PathBuf, String> {
 /// second app start, menu) — `{ name }`.
 pub const OPENED_EVENT: &str = "trommel://project-opened";
 
-/// Makes `path` the open project.
+/// Makes `path` the open project: a folder, or the folder of a
+/// `project.trommel` marker. An invalid marker is refused.
 pub fn set_root(app: &tauri::AppHandle, path: PathBuf) -> Result<OpenedProject, String> {
-    if !path.is_dir() {
-        return Err(format!("{} is not a folder", path.display()));
-    }
+    let path = amigo_trommel_build::marker::project_dir(&path)
+        .ok_or_else(|| format!("{} is neither a folder nor a .trommel file", path.display()))?;
+    amigo_trommel_build::marker::read(&path).map_err(|e| e.to_string())?;
     let path = path.canonicalize().map_err(|e| e.to_string())?;
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "project".into());
     let state = app.state::<ProjectState>();
     *state.0.lock().map_err(|e| e.to_string())? = Some(path.clone());
     crate::agent::clear_undo(app);
     crate::recent::add(app, &path);
-    Ok(OpenedProject { name })
+    Ok(opened(&path))
 }
 
 /// Opens `path` and tells the editor (command line, second start, menu).
@@ -91,14 +109,18 @@ pub async fn open_project(app: tauri::AppHandle) -> Result<Option<OpenedProject>
 
 /// The project opened before the editor asked (e.g. from the command line).
 #[tauri::command]
-pub fn project_current(state: State<'_, ProjectState>) -> Option<OpenedProject> {
-    let root = state.root()?;
-    Some(OpenedProject {
-        name: root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "project".into()),
-    })
+pub fn project_current(state: State<'_, ProjectState>) -> Result<Option<OpenedProject>, String> {
+    if let Some(e) = state.1.lock().ok().and_then(|mut e| e.take()) {
+        return Err(e);
+    }
+    Ok(state.root().map(|r| opened(&r)))
+}
+
+/// Creates `project.trommel` in the open project (on the user's request).
+#[tauri::command]
+pub fn project_create_marker(state: State<'_, ProjectState>) -> Result<bool, String> {
+    let root = root(&state)?;
+    amigo_trommel_build::marker::create(&root).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

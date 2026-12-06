@@ -13,15 +13,16 @@ mod updater;
 use std::path::PathBuf;
 
 use project::ProjectState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
-/// The first argument that is an existing folder (`amigo-trommel <project>`).
+/// The first argument that is a project folder or a `.trommel` marker file
+/// (`amigo-trommel <project>`, double click on `project.trommel`).
 fn project_arg(args: &[String]) -> Option<PathBuf> {
     args.iter()
         .skip(1)
         .filter(|a| !a.starts_with('-'))
         .map(PathBuf::from)
-        .find(|p| p.is_dir())
+        .find(|p| amigo_trommel_build::marker::project_dir(p).is_some())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -40,7 +41,9 @@ pub fn run() {
                 } else {
                     path
                 };
-                let _ = project::open_from_outside(app, path);
+                if let Err(e) = project::open_from_outside(app, path) {
+                    let _ = app.emit(menu::MENU_EVENT, format!("error:{e}"));
+                }
             }
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
@@ -56,13 +59,16 @@ pub fn run() {
             updater::setup(handle);
             if let Some(path) = project_arg(&std::env::args().collect::<Vec<_>>()) {
                 // The editor picks it up with `project_current` on start.
-                let _ = project::set_root(handle, path);
+                if let Err(e) = project::set_root(handle, path) {
+                    handle.state::<ProjectState>().set_startup_error(e);
+                }
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             project::open_project,
             project::project_current,
+            project::project_create_marker,
             project::project_list,
             project::project_exists,
             project::project_read,
@@ -85,8 +91,19 @@ pub fn run() {
             midi::midi_close_input,
             midi::midi_send,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running amigo-trommel");
+        .build(tauri::generate_context!())
+        .expect("error while building amigo-trommel")
+        .run(|_app, _event| {
+            // macOS delivers double-clicked files as an event, not as argv.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = _event
+                && let Some(path) = urls.iter().find_map(|u| u.to_file_path().ok())
+            {
+                if let Err(e) = project::open_from_outside(_app, path) {
+                    let _ = tauri::Emitter::emit(_app, menu::MENU_EVENT, format!("error:{e}"));
+                }
+            }
+        });
 }
 
 #[cfg(test)]
