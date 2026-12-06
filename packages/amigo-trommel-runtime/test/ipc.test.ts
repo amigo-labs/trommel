@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { IpcAudioEngine, type AudioIpcTransport, type IpcMessage, type NativeAudioUpdate } from '../src/index.js';
+import {
+  IpcAudioEngine,
+  sample,
+  type AudioIpcTransport,
+  type IpcMessage,
+  type NativeAudioUpdate,
+  type VoiceDefinition,
+} from '../src/index.js';
 
 function fakeTransport() {
   const sent: IpcMessage[] = [];
@@ -36,7 +43,7 @@ function fakeTransport() {
   return { transport, sent, samples, update };
 }
 
-const voice = { kind: 'sample', source: { kind: 'sample', file: 'kick.wav' } } as const;
+const voice: VoiceDefinition = { source: sample({ file: 'kick.wav' }) };
 
 describe('IpcAudioEngine', () => {
   it('sends worklet-protocol messages over IPC', async () => {
