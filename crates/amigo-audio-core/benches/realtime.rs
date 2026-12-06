@@ -10,14 +10,20 @@
 use std::time::Instant;
 
 use amigo_audio_core::analysis::analyze_all;
-use amigo_audio_core::{AudioEngine, PolyphonyConfig, Sample, StealingStrategy, VoiceDefinition, VoiceParams};
+use amigo_audio_core::{
+    AudioEngine, PolyphonyConfig, Sample, StealingStrategy, VoiceDefinition, VoiceParams,
+};
 
 const SR: u32 = 44_100;
 const BLOCK: usize = 128;
 
 fn tone(secs: f32) -> Sample {
     let n = (secs * SR as f32) as usize;
-    Sample::mono((0..n).map(|i| ((i as f32) * 0.05).sin() * 0.3).collect(), SR).unwrap()
+    Sample::mono(
+        (0..n).map(|i| ((i as f32) * 0.05).sin() * 0.3).collect(),
+        SR,
+    )
+    .unwrap()
 }
 
 fn voice(fx: bool) -> VoiceDefinition {
@@ -28,7 +34,9 @@ fn voice(fx: bool) -> VoiceDefinition {
             "filter":{"type":"lowpass","cutoff":2000,"resonance":0.3}"#,
     );
     if fx {
-        json.push_str(r#","fx":[{"kind":"distortion","drive":0.2},{"kind":"eq3","low":2,"mid":0,"high":-2}]"#);
+        json.push_str(
+            r#","fx":[{"kind":"distortion","drive":0.2},{"kind":"eq3","low":2,"mid":0,"high":-2}]"#,
+        );
     }
     json.push('}');
     let mut def = VoiceDefinition::from_json(&json).unwrap();
@@ -58,7 +66,9 @@ fn main() {
     let n = 2_000;
     let t = Instant::now();
     for i in 0..n {
-        let id = e.trigger("v", VoiceParams::default().with_pitch((i % 24) as f32)).unwrap();
+        let id = e
+            .trigger("v", VoiceParams::default().with_pitch((i % 24) as f32))
+            .unwrap();
         e.stop(id);
         if i % 200 == 0 {
             let mut buf = [0.0f32; BLOCK * 2];
@@ -66,14 +76,26 @@ fn main() {
         }
     }
     let per = t.elapsed().as_secs_f64() / f64::from(n) * 1e3;
-    check("voice trigger latency", per < 1.0, format!("{per:.4} ms per trigger"));
+    check(
+        "voice trigger latency",
+        per < 1.0,
+        format!("{per:.4} ms per trigger"),
+    );
 
     // 2. 256 simultaneous voices, realtime budget per 128-frame block.
-    for (label, fx) in [("256 voices (filter + mod)", false), ("256 voices (filter + mod + 2 fx)", true)] {
+    for (label, fx) in [
+        ("256 voices (filter + mod)", false),
+        ("256 voices (filter + mod + 2 fx)", true),
+    ] {
         let mut e = engine(fx);
         for i in 0..256 {
-            e.trigger("v", VoiceParams::default().with_pitch((i % 24) as f32 - 12.0).with_velocity(0.1))
-                .unwrap();
+            e.trigger(
+                "v",
+                VoiceParams::default()
+                    .with_pitch((i % 24) as f32 - 12.0)
+                    .with_velocity(0.1),
+            )
+            .unwrap();
         }
         let blocks = 1_000;
         let mut buf = [0.0f32; BLOCK * 2];
@@ -102,13 +124,21 @@ fn main() {
         .map(|i| {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let beat = i % (SR as usize / 2) < 800;
-            if beat { (seed >> 9) as f32 / (1u32 << 23) as f32 - 1.0 } else { 0.0 }
+            if beat {
+                (seed >> 9) as f32 / (1u32 << 23) as f32 - 1.0
+            } else {
+                0.0
+            }
         })
         .collect();
     let t = Instant::now();
     let a = analyze_all(&x, SR);
     let secs = t.elapsed().as_secs_f64();
-    check("analysis of 30 s", secs < 1.0, format!("{secs:.3} s (bpm {:.1})", a.beats.bpm));
+    check(
+        "analysis of 30 s",
+        secs < 1.0,
+        format!("{secs:.3} s (bpm {:.1})", a.beats.bpm),
+    );
 
     if failed {
         std::process::exit(1);

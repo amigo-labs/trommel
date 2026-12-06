@@ -19,7 +19,7 @@ impl Distortion {
         1.0 + self.drive.clamp(0.0, 1.0) * 24.0
     }
 
-    #[inline]
+    #[cfg(test)]
     fn shape(&self, x: f32) -> f32 {
         let gain = self.gain();
         self.shape_with(x, gain, 1.0 / tanhf(gain))
