@@ -6,3 +6,4 @@ packages/amigo-trommel-runtime/src/wasm/
 apps/amigo-trommel/public/demo/
 apps/amigo-trommel/test-results/
 apps/amigo-trommel/playwright-report/
+examples/demo.trommel/dist/
