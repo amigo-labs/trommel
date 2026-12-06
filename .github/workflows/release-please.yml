@@ -1,0 +1,69 @@
+name: Release Please
+
+# Every push to main opens or refreshes the release PR. The PR:
+#   - bumps the version in the Cargo manifests, package.json files and
+#     tauri.conf.json (plus the Cargo.lock files)
+#   - writes CHANGELOG.md from the Conventional Commits
+# Merging it tags v<version>, creates a draft release and runs
+# release.yml. See docs/RELEASING.md.
+#
+# Token: RELEASE_PLEASE_TOKEN, an amigo-labs organization secret as in
+# Pincel, so that CI also runs on the release PR. Without it, the
+# workflow's own token is used; CI then does not run on the release PR.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      # release-please bumps the manifests only; `--locked` builds need the
+      # lock files to agree.
+      - uses: actions/checkout@v4
+        if: steps.release.outputs.pr
+        with:
+          ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+      - name: Cargo.lock files on the release PR
+        if: steps.release.outputs.pr
+        run: |
+          sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev
+          cargo update --workspace
+          (cd apps/amigo-trommel/src-tauri && cargo update -p amigo-trommel-desktop)
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: update Cargo.lock"
+            git push
+          fi
+
+  release:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets: inherit

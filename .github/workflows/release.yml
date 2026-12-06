@@ -1,0 +1,226 @@
+name: Release
+
+# Builds the release for a tag v<version> and attaches it to the tag's
+# GitHub release, which is then published:
+#   - desktop installers for Windows (x64), macOS (universal) and
+#     Linux (x64), with their signed updater artifacts
+#   - the CLIs trommel-mcp and amigo-trommel-build
+#   - SHA256SUMS and the updater manifest latest.json
+# release-please.yml calls it after a release PR is merged; by hand, run
+# it for an existing tag. See docs/RELEASING.md.
+#
+# Code signing: as in Pincel, there is no CA certificate (no
+# Authenticode, no notarization), so Windows SmartScreen and macOS
+# Gatekeeper warn on first launch. The updater only installs what is
+# signed with the amigo-labs Tauri updater key.
+#
+# Needed (amigo-labs organization secrets, shared with Pincel):
+#   secret   TAURI_SIGNING_PRIVATE_KEY           the organization's updater key
+#   secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and publish (e.g. v0.2.0)
+        type: string
+        required: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Version and keys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Tag matches the versions
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          conf="$(jq -r .version apps/amigo-trommel/src-tauri/tauri.conf.json)"
+          test "v$version" = "$TAG" && test "v$conf" = "$TAG" || { echo "tag $TAG != v$version / v$conf"; exit 1; }
+      - name: Updater public key is set
+        run: test -n "$(jq -r .plugins.updater.pubkey apps/amigo-trommel/src-tauri/tauri.conf.json)"
+
+  desktop:
+    name: Desktop ${{ matrix.name }}
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            runner: windows-latest
+            artifact: windows-x64
+            args: ''
+            bundle: apps/amigo-trommel/src-tauri/target/release/bundle
+          - name: macOS universal
+            runner: macos-15
+            artifact: macos-universal
+            args: --target universal-apple-darwin
+            bundle: apps/amigo-trommel/src-tauri/target/universal-apple-darwin/release/bundle
+          # The oldest supported Ubuntu: its glibc sets the minimum.
+          - name: Linux x64
+            runner: ubuntu-22.04
+            artifact: linux-x64
+            args: ''
+            bundle: apps/amigo-trommel/src-tauri/target/release/bundle
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Updater signing key is set
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "TAURI_SIGNING_PRIVATE_KEY secret is missing"; exit 1; }
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libasound2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin' || 'wasm32-unknown-unknown' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            apps/amigo-trommel/src-tauri
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wasm
+      - run: pnpm --filter @amigo/trommel build
+      - name: Build desktop bundles
+        working-directory: apps/amigo-trommel
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri build ${{ matrix.args }}
+      - name: Name the files
+        shell: bash
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+          OS: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          shopt -s failglob
+          mkdir dist
+          case "$OS" in
+            Windows)
+              cp "$BUNDLE"/nsis/*-setup.exe       dist/amigo-trommel-windows-x64-setup.exe
+              cp "$BUNDLE"/nsis/*-setup.exe.sig   dist/amigo-trommel-windows-x64-setup.exe.sig
+              cp "$BUNDLE"/msi/*.msi              dist/amigo-trommel-windows-x64.msi
+              cp "$BUNDLE"/msi/*.msi.sig          dist/amigo-trommel-windows-x64.msi.sig
+              ;;
+            macOS)
+              cp "$BUNDLE"/dmg/*.dmg              dist/amigo-trommel-macos-universal.dmg
+              cp "$BUNDLE"/macos/*.app.tar.gz     dist/amigo-trommel-macos-universal.app.tar.gz
+              cp "$BUNDLE"/macos/*.app.tar.gz.sig dist/amigo-trommel-macos-universal.app.tar.gz.sig
+              ;;
+            Linux)
+              cp "$BUNDLE"/appimage/*.AppImage     dist/amigo-trommel-linux-x64.AppImage
+              cp "$BUNDLE"/appimage/*.AppImage.sig dist/amigo-trommel-linux-x64.AppImage.sig
+              cp "$BUNDLE"/deb/*.deb               dist/amigo-trommel-linux-x64.deb
+              cp "$BUNDLE"/rpm/*.rpm               dist/amigo-trommel-linux-x64.rpm
+              ;;
+          esac
+      - name: Build the CLIs (trommel-mcp, amigo-trommel-build)
+        shell: bash
+        env:
+          OS: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          for bin in trommel-mcp amigo-trommel-build; do
+            case "$OS" in
+              Windows)
+                cargo build --release --locked -p "$bin"
+                cp "target/release/$bin.exe" "dist/$bin-windows-x64.exe"
+                ;;
+              macOS)
+                cargo build --release --locked -p "$bin" --target aarch64-apple-darwin
+                cargo build --release --locked -p "$bin" --target x86_64-apple-darwin
+                lipo -create -output "dist/$bin-macos-universal" \
+                  "target/aarch64-apple-darwin/release/$bin" "target/x86_64-apple-darwin/release/$bin"
+                ;;
+              Linux)
+                cargo build --release --locked -p "$bin"
+                cp "target/release/$bin" "dist/$bin-linux-x64"
+                ;;
+            esac
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*
+
+  publish:
+    name: Checksums and release
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: dist
+        run: sha256sum * | grep -v '\.sig$' > SHA256SUMS && cat SHA256SUMS
+      - name: latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          BASE: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="$(gh release view "$TAG" --json body --jq .body 2>/dev/null || true)"
+          entry() { jq -n --arg url "$BASE/$1" --rawfile sig "dist/$1.sig" '{signature: $sig, url: $url}'; }
+          nsis="$(entry amigo-trommel-windows-x64-setup.exe)"
+          msi="$(entry amigo-trommel-windows-x64.msi)"
+          mac="$(entry amigo-trommel-macos-universal.app.tar.gz)"
+          appimage="$(entry amigo-trommel-linux-x64.AppImage)"
+          jq -n --arg version "${TAG#v}" --arg notes "$notes" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson nsis "$nsis" --argjson msi "$msi" --argjson mac "$mac" --argjson appimage "$appimage" \
+            '{version: $version, notes: $notes, pub_date: $date, platforms: {
+              "windows-x86_64": $nsis, "windows-x86_64-nsis": $nsis, "windows-x86_64-msi": $msi,
+              "darwin-aarch64": $mac, "darwin-x86_64": $mac,
+              "linux-x86_64": $appimage, "linux-x86_64-appimage": $appimage
+            }}' > dist/latest.json
+          cat dist/latest.json
+      - name: Attach the files and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "amigo-trommel $TAG" --notes ""
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --latest
