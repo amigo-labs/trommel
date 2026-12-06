@@ -201,3 +201,59 @@ impl WebAudioEngine {
         }
     }
 }
+
+/// Decoded audio returned by [`decode_audio`].
+#[wasm_bindgen]
+pub struct DecodedAudio {
+    sample_rate: u32,
+    channels: usize,
+    interleaved: Vec<f32>,
+}
+
+#[wasm_bindgen]
+impl DecodedAudio {
+    /// Sample rate in Hz.
+    #[wasm_bindgen(getter)]
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Number of channels.
+    #[wasm_bindgen(getter)]
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Number of frames.
+    #[wasm_bindgen(getter)]
+    pub fn frames(&self) -> usize {
+        self.interleaved.len() / self.channels.max(1)
+    }
+
+    /// Interleaved samples (copied into a `Float32Array`).
+    pub fn interleaved(&self) -> Vec<f32> {
+        self.interleaved.clone()
+    }
+
+    /// Mono mixdown (copied into a `Float32Array`).
+    pub fn mono(&self) -> Vec<f32> {
+        let channels = self.channels.max(1);
+        let scale = 1.0 / channels as f32;
+        self.interleaved
+            .chunks(channels)
+            .map(|frame| frame.iter().sum::<f32>() * scale)
+            .collect()
+    }
+}
+
+/// Decodes an encoded audio file (WAV/FLAC/AIFF/OGG/MP3) on the main
+/// thread, e.g. for waveform display.
+#[wasm_bindgen]
+pub fn decode_audio(bytes: &[u8]) -> Result<DecodedAudio, JsValue> {
+    let sample = crate::sample::decode(bytes, None).map_err(js_err)?;
+    Ok(DecodedAudio {
+        sample_rate: sample.sample_rate(),
+        channels: sample.channel_count(),
+        interleaved: sample.to_interleaved(),
+    })
+}
