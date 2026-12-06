@@ -14,10 +14,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+getrandom = "0.3"
+serde_json = "1"
+tiny_http = "0.12"
+trommel-agent = { path = "../../../crates/trommel-agent" }
+trommel-mcp = { path = "../../../crates/trommel-mcp" }
 amigo-trommel-native-audio = { path = "../../../crates/amigo-trommel-native-audio" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
 
 # Standalone workspace: the desktop shell needs system WebView libraries and
 # is built in its own CI job, not with the core workspace.
