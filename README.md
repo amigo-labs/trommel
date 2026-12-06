@@ -43,7 +43,12 @@ cargo run -p amigo-trommel-build -- build examples/demo.trommel   # .trommel bun
 cargo bench -p amigo-audio-core   # performance targets
 ```
 
-The desktop shell (`apps/amigo-trommel/src-tauri`) needs the Tauri v2 system libraries (e.g. `libwebkit2gtk-4.1-dev` on Linux) and runs with `pnpm --filter amigo-trommel tauri dev`.
+The desktop app (`apps/amigo-trommel/src-tauri`) plays audio natively (cpal) and uses native MIDI (midir).
+
+- Linux needs the Tauri v2 system libraries and ALSA headers (`libwebkit2gtk-4.1-dev`, `libasound2-dev`).
+- Run it with `pnpm --filter amigo-trommel tauri dev`.
+- `amigo-trommel <project folder>` opens a project directly.
+- Releases are described in `docs/RELEASING.md`.
 
 ## Agents (MCP)
 
@@ -56,6 +61,7 @@ claude mcp add trommel -- trommel-mcp --workspace .
 
 - Every path stays inside the workspace.
 - `--read-only` refuses all writes.
+- In the desktop app, View ▸ AI-Agents … turns on a live endpoint on 127.0.0.1. It needs a bearer token and works on the open project; every change is one undo step. The dialog shows the `claude mcp add --transport http …` command.
 - The tools are listed in `docs/specs/audio/mcp.md`, and the server serves its own guide as `trommel://guide`.
 
 Models cannot listen to audio, so renders return measurements and images instead:

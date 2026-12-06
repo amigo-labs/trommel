@@ -304,7 +304,13 @@ Komplettes Tool mit Voice- und Pattern-Modus, Engine-Export, klassische Audio-An
 | 11. Engine-Integration | ✅ Trommel-Seite (`amigo-trommel-player`); Einbindung im amigo-engine-Repository offen |
 | 12. Polishing | Benchmarks, PWA-Service-Worker, Tauri-v2-Shell mit nativem Projektzugriff |
 
-**Desktop (Tauri v2):** `apps/amigo-trommel/src-tauri` stellt den Projektordner nativ bereit (Befehle sind auf den gewählten Ordner beschränkt). Audio läuft in der Desktop-App vorerst über Web Audio/AudioWorklet in der Webview. Native Ausgabe über cpal plus QuickJS-Bridge ist offen, ebenso Release-Bundling und Signierung.
+**Desktop (Tauri v2):**
+
+- Audio läuft nativ über cpal (`amigo-trommel-native-audio`); die Webview steuert es per IPC.
+- MIDI läuft nativ über midir.
+- Dazu kommen natives Menü, „Zuletzt geöffnet“, Single-Instance, signierter Updater und Release-Workflow.
+- Agents steuern die App über den Live-MCP-Endpunkt.
+- Details: `desktop-native.md` und `mcp.md`.
 
 ### Phase 2 (Erweiterungen, separate Specs)
 
