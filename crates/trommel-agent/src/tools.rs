@@ -71,12 +71,13 @@ fn project_root(ws: &Workspace, args: &Args) -> Result<PathBuf, AgentError> {
             ws.relative(&root)
         )));
     }
-    if !root.join("trommel.config.ts").is_file()
+    if !root.join(amigo_trommel_build::marker::FILE).is_file()
+        && !root.join("trommel.config.ts").is_file()
         && !root.join("voices").is_dir()
         && !root.join("patterns").is_dir()
     {
         return Err(AgentError::new(format!(
-            "`{}` is not a Trommel project (no trommel.config.ts, voices/ or patterns/)",
+            "`{}` is not a Trommel project (no project.trommel, trommel.config.ts, voices/ or patterns/)",
             ws.relative(&root)
         )));
     }

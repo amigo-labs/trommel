@@ -231,6 +231,20 @@ impl Project {
         let mut js = project_host(root)?;
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
+        match crate::marker::read(root) {
+            Ok(Some(m)) if m.is_newer() => warnings.push(format!(
+                "{}: formatVersion {} is newer than this build knows ({})",
+                crate::marker::FILE,
+                m.format_version,
+                crate::marker::FORMAT_VERSION
+            )),
+            Ok(Some(_)) => {}
+            Ok(None) => warnings.push(format!(
+                "{} is missing (create it with `amigo-trommel-build init`)",
+                crate::marker::FILE
+            )),
+            Err(e) => errors.push(e.to_string()),
+        }
 
         let config: Config = if root.join("trommel.config.ts").is_file() {
             let out = js.eval(

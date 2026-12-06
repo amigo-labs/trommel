@@ -26,6 +26,12 @@ enum Command {
     Watch(Options),
     /// Validate only, write nothing.
     Validate(Options),
+    /// Create the project marker `project.trommel` (nothing else).
+    Init {
+        /// Project directory.
+        #[arg(default_value = ".")]
+        project: PathBuf,
+    },
     /// Render one pattern to an audio file.
     Render {
         /// Pattern name (file name without `.ts`).
@@ -159,6 +165,14 @@ fn main() -> ExitCode {
                 }
             })
         }
+        Command::Init { project } => amigo_trommel_build::marker::create(&project).map(|created| {
+            let path = project.join(amigo_trommel_build::marker::FILE);
+            if created {
+                println!("created {}", path.display());
+            } else {
+                println!("{} already exists, left unchanged", path.display());
+            }
+        }),
         Command::Render { pattern, options } => load(&options).and_then(|project| {
             let p = project
                 .patterns
