@@ -5,18 +5,44 @@
   import VoiceBrowser from './lib/components/VoiceBrowser.svelte';
   import VoiceEditor from './lib/components/VoiceEditor.svelte';
   import Transport from './lib/components/Transport.svelte';
+  import PatternBrowser from './lib/components/PatternBrowser.svelte';
+  import PatternEditor from './lib/components/PatternEditor.svelte';
+  import { patterns } from './lib/pattern/pattern-state.svelte.js';
+
+  let mode = $state<'voice' | 'pattern'>('voice');
+
+  async function setMode(next: 'voice' | 'pattern') {
+    if (next === mode) return;
+    if (next === 'pattern') {
+      await app.flushSave();
+      await patterns.scan();
+      await patterns.evaluate();
+    } else {
+      await patterns.flush();
+    }
+    mode = next;
+  }
 
   const canOpenFolder = BrowserProjectFs.isSupported();
 
   async function openFolder() {
     try {
-      await app.openProject(await BrowserProjectFs.pick());
+      const fs = await BrowserProjectFs.pick();
+      await openProjectReset();
+      await app.openProject(fs);
     } catch (err) {
       if ((err as DOMException).name !== 'AbortError') app.status = String(err);
     }
   }
 
+  async function openProjectReset() {
+    patterns.stop();
+    patterns.selected = null;
+    mode = 'voice';
+  }
+
   async function openDemo() {
+    await openProjectReset();
     // `?writable` opens an in-memory, editable copy (used by e2e tests).
     const writable = new URLSearchParams(location.search).has('writable');
     await app.openProject(await fetchProject('./demo', writable));
@@ -32,7 +58,8 @@
     const target = event.target as HTMLElement;
     if (event.code === 'Space' && !['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes(target.tagName)) {
       event.preventDefault();
-      void app.trigger();
+      if (mode === 'pattern') void (patterns.playing ? patterns.stop() : patterns.play());
+      else void app.trigger();
     }
   }
 </script>
@@ -43,8 +70,8 @@
   <header>
     <div class="brand"><img src="/icon-256.png" alt="" /> amigo-trommel</div>
     <nav>
-      <button class="active">Voice-Modus</button>
-      <button disabled title="Folgt mit dem Pattern-Modus">Pattern-Modus</button>
+      <button class:active={mode === 'voice'} onclick={() => setMode('voice')}>Voice-Modus</button>
+      <button class:active={mode === 'pattern'} onclick={() => setMode('pattern')} disabled={!app.project} data-testid="mode-pattern">Pattern-Modus</button>
     </nav>
     <div class="project">
       {#if app.project}
@@ -60,8 +87,13 @@
 
   {#if app.project}
     <main>
-      <VoiceBrowser />
-      <VoiceEditor />
+      {#if mode === 'voice'}
+        <VoiceBrowser />
+        <VoiceEditor />
+      {:else}
+        <PatternBrowser />
+        <PatternEditor />
+      {/if}
     </main>
   {:else}
     <main class="welcome">

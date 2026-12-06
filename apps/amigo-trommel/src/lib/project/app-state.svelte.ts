@@ -97,6 +97,11 @@ export class AppState {
     await this.reload();
   }
 
+  /** The audio engine (created on first use). */
+  engine(): Promise<AudioEngine> {
+    return this.#ensureEngine();
+  }
+
   async #ensureEngine(): Promise<AudioEngine> {
     if (!this.#engine) {
       this.#engine = await getEngine();
