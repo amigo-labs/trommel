@@ -157,7 +157,8 @@ impl VoiceInstance {
         let fx: Vec<Box<dyn AudioEffect>> = definition
             .fx
             .iter()
-            .filter_map(|c| c.build(ctx.sample_rate, ctx.bpm).ok())
+            .filter(|slot| !slot.bypass)
+            .filter_map(|slot| slot.config.build(ctx.sample_rate, ctx.bpm).ok())
             .collect();
         let filter_config = definition.filter.unwrap_or_default();
         let filter = (!matches!(filter_config.filter_type, crate::filter::FilterType::Bypass))

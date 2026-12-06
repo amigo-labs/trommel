@@ -276,3 +276,29 @@ pub fn decode_audio(bytes: &[u8]) -> Result<DecodedAudio, JsValue> {
         interleaved: sample.to_interleaved(),
     })
 }
+
+/// Hann-windowed STFT in dB (`frames × bins`, row-major) for spectrogram
+/// views. Returns `[frames, bins, ...data]` to avoid a wrapper object.
+#[wasm_bindgen]
+pub fn spectrogram_db(samples: &[f32], sample_rate: u32, fft_size: usize, hop: usize) -> Vec<f32> {
+    let s = crate::analysis::spectrogram(samples, sample_rate, fft_size, hop);
+    let mut out = Vec::with_capacity(2 + s.data.len());
+    out.push(s.frames as f32);
+    out.push(s.bins as f32);
+    out.extend_from_slice(&s.data);
+    out
+}
+
+/// Magnitude response (linear) of a filter config (JSON) at `freqs` Hz.
+#[wasm_bindgen]
+pub fn filter_response(
+    config_json: &str,
+    sample_rate: u32,
+    freqs: &[f32],
+) -> Result<Vec<f32>, JsValue> {
+    let config: crate::filter::FilterConfig = serde_json::from_str(config_json).map_err(js_err)?;
+    Ok(freqs
+        .iter()
+        .map(|&f| config.magnitude(f, sample_rate))
+        .collect())
+}

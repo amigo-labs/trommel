@@ -141,12 +141,15 @@ fn filter_with_cutoff_lfo_stays_finite_and_attenuates() {
 #[test]
 fn fx_tail_outlives_the_sample() {
     let mut def = VoiceDefinition::from_sample("click.wav");
-    def.fx = vec![FxConfig::Delay {
-        time: DelayTime::Seconds(0.1),
-        feedback: 0.5,
-        mix: 0.5,
-        ping_pong: false,
-    }];
+    def.fx = vec![
+        FxConfig::Delay {
+            time: DelayTime::Seconds(0.1),
+            feedback: 0.5,
+            mix: 0.5,
+            ping_pong: false,
+        }
+        .into(),
+    ];
     let mut e = AudioEngine::new(RATE, 128);
     e.load_sample("click.wav", Sample::mono(vec![1.0; 48], RATE).unwrap());
     e.load_voice("v", def).unwrap();
@@ -195,12 +198,15 @@ fn param_bindings_map_external_params() {
 #[test]
 fn mixer_config_busses_and_tempo() {
     let mut def = VoiceDefinition::from_sample("s.wav");
-    def.fx = vec![FxConfig::Delay {
-        time: DelayTime::Beats("1/4".into()),
-        feedback: 0.0,
-        mix: 1.0,
-        ping_pong: false,
-    }];
+    def.fx = vec![
+        FxConfig::Delay {
+            time: DelayTime::Beats("1/4".into()),
+            feedback: 0.0,
+            mix: 1.0,
+            ping_pong: false,
+        }
+        .into(),
+    ];
     let mut e = engine(def);
     let cfg: MixerConfig = serde_json::from_str(
         r#"{"tracks":{"v":{"gain":0.5,"sends":{"verb":0.5}}},

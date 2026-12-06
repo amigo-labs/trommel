@@ -406,6 +406,26 @@ impl FxConfig {
     }
 }
 
+/// An FX slot of a voice: the effect plus its bypass switch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FxSlot {
+    /// The effect.
+    #[serde(flatten)]
+    pub config: FxConfig,
+    /// Skip the effect without removing it from the chain.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bypass: bool,
+}
+
+impl From<FxConfig> for FxSlot {
+    fn from(config: FxConfig) -> Self {
+        Self {
+            config,
+            bypass: false,
+        }
+    }
+}
+
 /// Wet/dry crossfade.
 #[inline]
 pub(crate) fn mix(dry: f32, wet: f32, amount: f32) -> f32 {

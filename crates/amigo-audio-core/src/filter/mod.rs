@@ -55,6 +55,34 @@ impl Default for FilterConfig {
     }
 }
 
+impl FilterConfig {
+    /// Magnitude response (linear gain) at `freq` Hz for `sample_rate`,
+    /// matching [`SvfFilter`] without drive. Used for UI curves.
+    pub fn magnitude(&self, freq: f32, sample_rate: u32) -> f32 {
+        if self.filter_type == FilterType::Bypass {
+            return 1.0;
+        }
+        let nyquist = sample_rate as f32 * 0.49;
+        let fc = self.cutoff.clamp(10.0, nyquist);
+        let pi = core::f32::consts::PI;
+        // Bilinear transform: s = j * tan(pi f / sr) / tan(pi fc / sr).
+        let w = tanf(pi * freq.clamp(0.0, nyquist) / sample_rate as f32)
+            / tanf(pi * fc / sample_rate as f32);
+        let res = self.resonance.clamp(0.0, 1.0);
+        let k = core::f32::consts::SQRT_2 * (1.0 - res) + 0.02 * res;
+        // D(s) = s^2 + k s + 1 at s = jw → (1 - w^2) + j k w
+        let d = ((1.0 - w * w).powi(2) + (k * w).powi(2)).sqrt();
+        let num = match self.filter_type {
+            FilterType::Lowpass => 1.0,
+            FilterType::Highpass => w * w,
+            FilterType::Bandpass => w,
+            FilterType::Notch => (1.0 - w * w).abs(),
+            FilterType::Bypass => d,
+        };
+        num / d
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct SvfState {
     ic1: f32,
@@ -235,6 +263,29 @@ mod tests {
         );
         assert!(response(FilterType::Notch, 1_000.0, 1_000.0) < 0.1);
         assert!(response(FilterType::Bypass, 1_000.0, 1_000.0) > 0.99);
+    }
+
+    #[test]
+    fn analytic_magnitude_matches_measurement() {
+        for (t, f) in [
+            (FilterType::Lowpass, 300.0),
+            (FilterType::Lowpass, 3_000.0),
+            (FilterType::Highpass, 500.0),
+            (FilterType::Bandpass, 1_000.0),
+        ] {
+            let cfg = FilterConfig {
+                filter_type: t,
+                cutoff: 1_000.0,
+                resonance: 0.0,
+                drive: 0.0,
+            };
+            let measured = response(t, 1_000.0, f);
+            let analytic = cfg.magnitude(f, 48_000);
+            assert!(
+                (measured - analytic).abs() < 0.03,
+                "{t:?} {f}: {measured} vs {analytic}"
+            );
+        }
     }
 
     #[test]

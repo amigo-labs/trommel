@@ -10,6 +10,7 @@
 //! `libm` crate) so that [`render::render_deterministic`] produces
 //! bit-identical output on every platform.
 
+pub mod analysis;
 pub mod api;
 pub(crate) mod engine;
 mod error;

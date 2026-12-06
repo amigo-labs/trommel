@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::NoteName;
 use crate::filter::FilterConfig;
-use crate::fx::FxConfig;
+use crate::fx::FxSlot;
 use crate::modulation::{ModulationSlot, Target};
 use crate::{EngineError, Result};
 
@@ -31,7 +31,7 @@ pub struct VoiceDefinition {
     pub filter: Option<FilterConfig>,
     /// Internal FX chain, applied in order after the filter.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fx: Vec<FxConfig>,
+    pub fx: Vec<FxSlot>,
     /// Names of parameters that may be set from outside at runtime.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub external_params: Vec<String>,
@@ -124,8 +124,8 @@ impl VoiceDefinition {
         {
             return invalid("filter has out-of-range values".into());
         }
-        for fx in &self.fx {
-            fx.validate()?;
+        for slot in &self.fx {
+            slot.config.validate()?;
         }
         for (name, binding) in &self.param_bindings {
             if !self.external_params.contains(name) && !STANDARD_PARAMS.contains(&name.as_str()) {
@@ -165,7 +165,7 @@ impl VoiceDefinition {
             None => Err(EngineError::InvalidDefinition(format!(
                 "{path}: unknown target `{target}`"
             ))),
-            Some(Target::Fx { kind, .. }) if !self.fx.iter().any(|f| f.kind() == kind) => {
+            Some(Target::Fx { kind, .. }) if !self.fx.iter().any(|f| f.config.kind() == kind) => {
                 Err(EngineError::InvalidDefinition(format!(
                     "{path}: target `{target}` refers to a missing fx `{kind}`"
                 )))
@@ -454,6 +454,13 @@ mod tests {
         let def = VoiceDefinition::from_json(json).unwrap();
         assert_eq!(def.modulation.len(), 2);
         assert_eq!(def.fx.len(), 2);
+        assert!(!def.fx[0].bypass);
+        let bypassed = VoiceDefinition::from_json(
+            r#"{"source":{"kind":"sample","file":"a.wav"},"fx":[{"kind":"reverb","bypass":true}]}"#,
+        )
+        .unwrap();
+        assert!(bypassed.fx[0].bypass);
+        assert!(bypassed.to_json().contains(r#""bypass":true"#));
         assert_eq!(VoiceDefinition::from_json(&def.to_json()).unwrap(), def);
         let ParamBinding::Continuous { bindings, range } = &def.param_bindings["intensity"] else {
             panic!()
