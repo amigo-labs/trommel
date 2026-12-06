@@ -1,6 +1,6 @@
 ---
 title: amigo-trommel — MCP (Agent-Steuerung)
-status: draft
+status: implementing
 phase: 1
 created: 2026-12-06
 size: XL
@@ -142,12 +142,12 @@ Im Live-Modus kommen hinzu:
 | `getrandom` | Token | MIT/Apache-2.0 |
 | `base64` | Bild-/Audio-Content | MIT/Apache-2.0 |
 
-## Offene Fragen
+## Entscheidungen (2026-12-06, bestätigt vom Owner)
 
-- **F1:** Soll MCP als eigene Spec außerhalb von Phase 2 „AI-Integration" laufen, wie hier vorgeschlagen? Vorschlag: ja, weil Trommel selbst kein Modell nutzt.
-- **F2:** Soll `render.*` zusätzlich MCP-`audio`-Content (base64-WAV) zurückgeben? Vorschlag: nur auf Wunsch (`includeAudio: true`). Viele Clients ignorieren Audio-Content, und er bläht den Kontext auf.
-- **F3:** Wo führt der Live-Modus die Tools aus?
-  - **(a)** Im Tauri-Prozess (Rust, QuickJS). Danach lädt der Editor die geänderten Dateien neu und legt einen Undo-Schritt an.
-  - **(b)** In der Webview über ein WASM-Build von `trommel-agent`.
-  - Vorschlag: **(a)**. Projekte sind dateibasiert, die TS-Datei ist Source-of-Truth, und Trommel hat kein In-Memory-Dokument wie Pincel. Undo im Editor basiert dann auf Datei-Snapshots.
-- **F4:** Soll LUFS in v1 enthalten sein? Vorschlag: nein, Peak/RMS reichen für v1.
+- **F1:** MCP wird jetzt gebaut, als eigene Spec und getrennt von Phase 2 „AI-Integration“.
+- **F2:**
+  - Feedback kommt als JSON-Messwerte plus PNG-Bilder; die WAV wird als Datei in den Workspace geschrieben.
+  - Begründung: Claude liest Bilder, aber kein Audio.
+  - MCP-`audio`-Content gibt es nur mit `includeAudio: true`, für Clients, die Audio verarbeiten. Standard ist aus.
+- **F3:** (a) Live-Tools laufen im Tauri-Prozess (Rust und QuickJS). Der Editor lädt geänderte Dateien neu, Undo läuft über Datei-Snapshots.
+- **F4:** LUFS ist nicht Teil von v1. Peak, RMS, Crest-Faktor und Band-Energien reichen.

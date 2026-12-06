@@ -23,8 +23,8 @@ Phase 1 in Umsetzung (Pincel steht auf v1.21, die Voraussetzung ist erfüllt). S
 | audio-analysis | implementing (persistente User-Marker offen) |
 | import-export-formats | implementing (Encoder, ZIP/npm/Bild-Exporte offen) |
 | amigo-trommel | implementing |
-| desktop-native | draft (Vorschlag, wartet auf Bestätigung) |
-| mcp | draft (Vorschlag, wartet auf Bestätigung) |
+| desktop-native | implementing |
+| mcp | implementing |
 
 ## Spec-Dokumente
 

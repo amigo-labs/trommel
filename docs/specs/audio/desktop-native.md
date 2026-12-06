@@ -1,6 +1,6 @@
 ---
 title: amigo-trommel — Native Desktop-App
-status: draft
+status: implementing
 phase: 1
 created: 2026-12-06
 size: L
@@ -84,8 +84,13 @@ Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Deskt
 | `tauri-plugin-updater` | Updater | MIT/Apache-2.0 |
 | `tauri-plugin-window-state` | Fensterzustand | MIT/Apache-2.0 |
 
+## Entscheidungen (2026-12-06, bestätigt vom Owner)
+
+- **F1:** Natives Audio über cpal im Tauri-Prozess.
+- **F2:** Updater und Release laufen wie bei Pincel über GitHub Releases und release-please, mit signiertem Updater.
+  - Der Signierschlüssel liegt als Repo-Secret `TAURI_SIGNING_PRIVATE_KEY`; der Owner legt ihn an.
+
 ## Offene Fragen
 
-- **F1:** Natives Audio im Editor über cpal, also Rust im Tauri-Prozess (Vorschlag). Die Alternative wäre, Web Audio in der Webview zu behalten. Der Vorschlag folgt der Hauptspec und Pincels Linie.
-- **F2:** Updater-Signierschlüssel und Release-Hosting: GitHub Releases wie Pincel?
-- **F3:** Sollen Projekte eine eindeutige Marker-Datei bekommen (z. B. `project.trommel`, JSON mit Name und Version)? Erst dann sind Dateizuordnung und Doppelklick-Öffnen möglich.
+- **F3:** Sollen Projekte eine eindeutige Marker-Datei bekommen (z. B. `project.trommel`)? Erst dann sind Dateizuordnung und Doppelklick-Öffnen möglich.
+  - Bis zur Entscheidung: Öffnen über Dialog, CLI-Argument und „Zuletzt geöffnet“, ohne Dateizuordnung.
