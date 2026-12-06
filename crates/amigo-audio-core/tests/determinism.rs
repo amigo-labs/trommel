@@ -6,8 +6,9 @@
 //! `TROMMEL_BLESS=1 cargo test -p amigo-audio-core --test determinism`
 //! and commit the new `tests/fixtures/expected_*_hash.txt`.
 
+use amigo_audio_core::MixerConfig;
 use amigo_audio_core::render::{RenderEvent, render_deterministic};
-use amigo_audio_core::sample::decode_file;
+use amigo_audio_core::sample::{Interpolation, decode_file};
 use amigo_audio_core::{
     AudioEngine, PolyphonyConfig, StealingStrategy, VoiceDefinition, VoiceParams,
 };
@@ -110,6 +111,68 @@ fn render_pattern() {
     }
     let out = render_deterministic(&mut e, &events, 2.5).unwrap();
     check("pattern", &out);
+}
+
+/// Every DSP building block in one render: envelopes, LFOs (incl. random),
+/// filter with drive, all voice FX, bindings, busses, sends, master
+/// limiter and sinc resampling.
+#[test]
+fn render_full_chain() {
+    let mut e = engine(48_000);
+    e.set_interpolation(Interpolation::Sinc);
+    e.set_tempo(132.0);
+    let lead = VoiceDefinition::from_json(
+        r#"{
+        "source": {"kind":"sample","file":"kick-808.wav","loop":true,"loopStart":0.05,"loopEnd":0.3,"detune":-7},
+        "modulation": [
+            {"kind":"envelope","target":"amp","attack":0.01,"decay":0.2,"sustain":0.6,"release":0.3,"curve":"exp"},
+            {"kind":"envelope","target":"pitch","attack":0,"decay":0.08,"sustain":0,"release":0,"amount":0.5,"curve":"log"},
+            {"kind":"lfo","target":"filter.cutoff","waveform":"triangle","rate":0.5,"amount":2,"sync":"tempo"},
+            {"kind":"lfo","target":"pan","waveform":"random","rate":6,"amount":0.5},
+            {"kind":"lfo","target":"fx.delay.mix","waveform":"sine","rate":3,"amount":0.1}
+        ],
+        "filter": {"type":"lowpass","cutoff":1200,"resonance":0.6,"drive":0.4},
+        "fx": [
+            {"kind":"distortion","type":"foldback","drive":0.3,"mix":0.5},
+            {"kind":"eq3","low":4,"mid":-2,"high":3},
+            {"kind":"chorus","rate":0.8,"depth":0.6,"mix":0.4},
+            {"kind":"bitcrusher","bits":10,"sampleRate":22050,"mix":0.3},
+            {"kind":"delay","time":"3/16","feedback":0.4,"mix":0.25,"pingPong":true},
+            {"kind":"reverb","type":"spring","size":0.4,"decay":0.8,"mix":0.2}
+        ],
+        "externalParams": ["intensity"],
+        "paramBindings": {"intensity": {"type":"continuous","range":[0,1],
+            "bindings":[{"target":"filter.cutoff","map":{"from":[0,1],"to":[400,3000]}}]}},
+        "polyphony": {"poly": 3, "stealing": "quietest"}
+    }"#,
+    )
+    .unwrap();
+    e.load_voice("lead", lead).unwrap();
+    let mixer: MixerConfig = serde_json::from_str(
+        r#"{"tracks":{"lead":{"gain":0.8,"sends":{"verb":0.3}},
+                      "kick":{"fx":[{"kind":"compressor","threshold":-24,"ratio":6}]}},
+            "busses":{"verb":{"fx":[{"kind":"reverb","type":"hall","mix":1}]}},
+            "master":{"gain":1.5,"fx":[{"kind":"limiter","ceiling":-0.5}]}}"#,
+    )
+    .unwrap();
+    e.mixer_mut().apply_config(&mixer).unwrap();
+    let mut events = Vec::new();
+    for (i, pitch) in [0.0f32, 3.0, 7.0, 12.0, 5.0].iter().enumerate() {
+        let mut params = VoiceParams::default().with_pitch(*pitch).with_velocity(0.8);
+        params
+            .external
+            .insert("intensity".into(), (i as f32 / 4.0).into());
+        events.push(RenderEvent {
+            time: i as f64 * 0.3,
+            voice: "lead".into(),
+            params,
+            duration: Some(0.45),
+        });
+        events.push(event(i as f64 * 0.3, "kick", VoiceParams::default()));
+    }
+    let out = render_deterministic(&mut e, &events, 2.5).unwrap();
+    assert!(out.iter().all(|s| s.is_finite()));
+    check("full_chain", &out);
 }
 
 #[test]
