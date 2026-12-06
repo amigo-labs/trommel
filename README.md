@@ -24,6 +24,8 @@ Game audio authoring: sample-based voices, Strudel patterns and engine integrati
 | `crates/amigo-trommel-js` | Embedded QuickJS-NG host (runtime bundle, native engine bridge) |
 | `crates/amigo-trommel-player` | Loads and plays `.trommel` bundles (engine integration) |
 | `packages/amigo-trommel-build` | `amigo-trommel-build` CLI (bundle build, pre-rendering) |
+| `crates/trommel-agent` | Agent tool layer (edit, render, analyse projects) |
+| `crates/trommel-mcp` | `trommel-mcp`: MCP server (stdio) for agents |
 | `apps/amigo-trommel` | Editor (Svelte 5, Vite; PWA and Tauri v2 desktop shell) |
 | `examples/demo.trommel` | Example project |
 
@@ -42,6 +44,23 @@ cargo bench -p amigo-audio-core   # performance targets
 ```
 
 The desktop shell (`apps/amigo-trommel/src-tauri`) needs the Tauri v2 system libraries (e.g. `libwebkit2gtk-4.1-dev` on Linux) and runs with `pnpm --filter amigo-trommel tauri dev`.
+
+## Agents (MCP)
+
+`trommel-mcp` lets MCP clients such as Claude Code edit, render and analyse the Trommel projects in a workspace:
+
+```sh
+cargo install --path crates/trommel-mcp
+claude mcp add trommel -- trommel-mcp --workspace .
+```
+
+- Every path stays inside the workspace.
+- `--read-only` refuses all writes.
+- The tools are listed in `docs/specs/audio/mcp.md`, and the server serves its own guide as `trommel://guide`.
+
+Models cannot listen to audio, so renders return measurements and images instead:
+- measurements: levels, spectral balance, onsets
+- optional images: spectrogram and waveform PNGs
 
 ## License
 
