@@ -23,6 +23,7 @@ amigo-trommel-native-audio = { path = "../../../crates/amigo-trommel-native-audi
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+midir = "0.11"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"

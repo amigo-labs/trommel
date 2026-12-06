@@ -6,14 +6,21 @@ import {
   listMidiDevices,
   noteToMidi,
   suggestDrumVoice,
+  type MidiAccessLike,
   type MidiDevice,
   type MidiInput,
   type MidiOutput,
   type PatternEvent,
 } from '@amigo/trommel';
 import { app } from '../project/app-state.svelte.js';
+import { isTauri } from '../project/fs.js';
+import { tauriMidiAccess } from './native-midi.js';
 
-/** MIDI in/out for the editor (Web MIDI). */
+/** Native midir in the desktop app, Web MIDI in the browser. */
+const midiAccess = (): Promise<MidiAccessLike | undefined> =>
+  isTauri() ? tauriMidiAccess() : Promise.resolve(undefined);
+
+/** MIDI in/out for the editor (Web MIDI, or midir in the desktop app). */
 export class MidiState {
   enabled = $state(false);
   error = $state('');
@@ -36,10 +43,11 @@ export class MidiState {
       return;
     }
     try {
-      const devices = await listMidiDevices();
+      const access = await midiAccess();
+      const devices = await listMidiDevices(access);
       this.inputs = devices.inputs;
       this.outputs = devices.outputs;
-      this.#input = await createMidiInput();
+      this.#input = await createMidiInput({ access });
       this.#input.on('noteOn', (note, velocity, channel) => void this.#onNote(note, velocity, channel));
       if (this.outputs.length) await this.selectOutput(this.outputId || this.outputs[0]?.id || '');
       this.enabled = true;
@@ -51,7 +59,7 @@ export class MidiState {
 
   async selectOutput(id: string): Promise<void> {
     this.outputId = id;
-    this.#output = id ? await createMidiOutput({ deviceId: id }) : null;
+    this.#output = id ? await createMidiOutput({ deviceId: id, access: await midiAccess() }) : null;
   }
 
   /** Voice for an incoming note in pad mode (GM mapping, aliases). */

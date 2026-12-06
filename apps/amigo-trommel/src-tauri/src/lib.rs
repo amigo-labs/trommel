@@ -5,6 +5,7 @@
 mod agent;
 mod audio;
 mod menu;
+mod midi;
 mod project;
 mod recent;
 mod updater;
@@ -50,6 +51,7 @@ pub fn run() {
             let handle = app.handle();
             audio::setup(handle);
             agent::setup(handle);
+            handle.manage(midi::setup(handle));
             menu::setup(handle)?;
             updater::setup(handle);
             if let Some(path) = project_arg(&std::env::args().collect::<Vec<_>>()) {
@@ -78,6 +80,10 @@ pub fn run() {
             agent::agent_reply,
             agent::agent_undo,
             updater::update_check,
+            midi::midi_devices,
+            midi::midi_open_input,
+            midi::midi_close_input,
+            midi::midi_send,
         ])
         .run(tauri::generate_context!())
         .expect("error while running amigo-trommel");

@@ -23,7 +23,7 @@
   {#each external as name (name)}
     <label>{name} <input class="num" value={String(app.testParams.external[name] ?? '')} onchange={(e) => setExternal(name, e.currentTarget.value)} /></label>
   {/each}
-  <button class:active={midi.enabled} onclick={() => midi.toggle()} title={midi.error || 'MIDI In/Out (Web MIDI)'} data-testid="midi-toggle">
+  <button class:active={midi.enabled} onclick={() => midi.toggle()} title={midi.error || 'MIDI In/Out'} data-testid="midi-toggle">
     MIDI: {midi.enabled ? '●' : '○'}
   </button>
   {#if midi.enabled}
