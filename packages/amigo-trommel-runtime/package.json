@@ -16,7 +16,11 @@
     },
     "./worklet": "./dist/engine-bridge/worklet/processor.js",
     "./wasm": "./dist/wasm/amigo_audio_core_bg.wasm",
-    "./analysis-worker": "./dist/analysis/worker.js"
+    "./analysis-worker": "./dist/analysis/worker.js",
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "default": "./dist/core.js"
+    }
   },
   "files": [
     "dist"
@@ -25,14 +29,16 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "build": "swc src -d dist --strip-leading-paths --copy-files --ignore \"**/*.d.ts\" && tsc -p tsconfig.build.json && node scripts/finish-dts.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bundle:core": "node scripts/bundle-core.mjs"
   },
   "devDependencies": {
     "@swc/cli": "^0.8.2",
     "@swc/core": "^1.16.0",
     "@types/node": "^22.20.7",
     "typescript": "~5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "vite": "^8.4.1"
   },
   "private": true,
   "dependencies": {
