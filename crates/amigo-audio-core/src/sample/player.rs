@@ -2,15 +2,61 @@
 
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use super::Sample;
-use crate::math::semitones_to_ratio;
+use crate::math::{cosf, semitones_to_ratio, sinf};
 
 /// Resampling interpolation quality.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Interpolation {
-    /// Linear interpolation (fast, fine for most material).
-    #[default]
+    /// Linear interpolation (fastest).
     Linear,
+    /// 4-point cubic Hermite (default for realtime).
+    #[default]
+    Hermite,
+    /// 16-tap windowed sinc (highest quality, for pre-rendering).
+    Sinc,
+}
+
+/// Half the number of sinc taps.
+const SINC_HALF: usize = 8;
+/// Fractional positions in the sinc table.
+const SINC_PHASES: usize = 256;
+
+/// Blackman-windowed sinc table, `SINC_PHASES + 1` rows of `2 * SINC_HALF`
+/// taps. Built with `libm`, so identical on every platform.
+fn sinc_table() -> &'static [[f32; 2 * SINC_HALF]] {
+    use std::sync::OnceLock;
+    static TABLE: OnceLock<Vec<[f32; 2 * SINC_HALF]>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let pi = core::f32::consts::PI;
+        (0..=SINC_PHASES)
+            .map(|p| {
+                let frac = p as f32 / SINC_PHASES as f32;
+                let mut row = [0.0f32; 2 * SINC_HALF];
+                let mut sum = 0.0;
+                for (t, tap) in row.iter_mut().enumerate() {
+                    // Tap t covers source index (i - SINC_HALF + 1 + t).
+                    let x = t as f32 - (SINC_HALF as f32 - 1.0) - frac;
+                    let sinc = if x == 0.0 {
+                        1.0
+                    } else {
+                        sinf(pi * x) / (pi * x)
+                    };
+                    let n = (x + SINC_HALF as f32) / (2.0 * SINC_HALF as f32);
+                    let window = 0.42 - 0.5 * cosf(2.0 * pi * n) + 0.08 * cosf(4.0 * pi * n);
+                    *tap = sinc * window;
+                    sum += *tap;
+                }
+                for tap in &mut row {
+                    *tap /= sum;
+                }
+                row
+            })
+            .collect()
+    })
 }
 
 /// Playback configuration of a [`SamplePlayer`].
@@ -42,6 +88,7 @@ pub struct SamplePlayer {
     loop_region: Option<(f64, f64)>,
     reverse: bool,
     finished: bool,
+    interpolation: Interpolation,
 }
 
 impl SamplePlayer {
@@ -67,6 +114,7 @@ impl SamplePlayer {
             step: base_step,
             loop_region,
             reverse: config.reverse,
+            interpolation: config.interpolation,
         };
         player.set_semitones(config.semitones);
         player
@@ -138,23 +186,77 @@ impl SamplePlayer {
         self.sample.stereo_at(physical)
     }
 
+    /// Logical index wrapped into the loop region (if any).
+    #[inline]
+    fn wrap(&self, index: isize) -> isize {
+        match self.loop_region {
+            Some((start, end)) if index as f64 >= end => {
+                let (start, end) = (start as isize, end as isize);
+                start + (index - start).rem_euclid((end - start).max(1))
+            }
+            _ => index,
+        }
+    }
+
+    #[inline]
+    fn tap(&self, index: isize) -> (f32, f32) {
+        let index = self.wrap(index);
+        if index < 0 {
+            (0.0, 0.0)
+        } else {
+            self.frame_at(index as usize)
+        }
+    }
+
     #[inline]
     fn read(&self, position: f64) -> (f32, f32) {
-        let index = position as usize;
+        let index = position as isize;
         let frac = (position - index as f64) as f32;
-        let mut next = index + 1;
-        if let Some((start, end)) = self.loop_region
-            && next as f64 >= end
-        {
-            next = start as usize;
-        }
-        let (l0, r0) = self.frame_at(index);
         if frac == 0.0 {
-            return (l0, r0);
+            return self.tap(index);
         }
-        let (l1, r1) = self.frame_at(next);
-        (l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac)
+        match self.interpolation {
+            Interpolation::Linear => {
+                let (l0, r0) = self.tap(index);
+                let (l1, r1) = self.tap(index + 1);
+                (l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac)
+            }
+            Interpolation::Hermite => {
+                let (lm, rm) = self.tap(index - 1);
+                let (l0, r0) = self.tap(index);
+                let (l1, r1) = self.tap(index + 1);
+                let (l2, r2) = self.tap(index + 2);
+                (hermite(lm, l0, l1, l2, frac), hermite(rm, r0, r1, r2, frac))
+            }
+            Interpolation::Sinc => {
+                let table = sinc_table();
+                let pos = frac * SINC_PHASES as f32;
+                let p = (pos as usize).min(SINC_PHASES - 1);
+                let blend = pos - p as f32;
+                let (row_a, row_b) = (&table[p], &table[p + 1]);
+                let first = index - SINC_HALF as isize + 1;
+                let (mut l, mut r) = (0.0f32, 0.0f32);
+                for t in 0..2 * SINC_HALF {
+                    let w = row_a[t] + (row_b[t] - row_a[t]) * blend;
+                    let (sl, sr) = self.tap(first + t as isize);
+                    l += sl * w;
+                    r += sr * w;
+                }
+                (l, r)
+            }
+        }
     }
+}
+
+/// 4-point, 3rd-order Hermite interpolation.
+#[inline]
+fn hermite(xm1: f32, x0: f32, x1: f32, x2: f32, t: f32) -> f32 {
+    let c = (x1 - xm1) * 0.5;
+    let v = x0 - x1;
+    let w = c + v;
+    let a = w + v + (x2 - x0) * 0.5;
+    let b = w + a;
+    ((a * t - b) * t + c) * t + x0
 }
 
 #[cfg(test)]
@@ -186,7 +288,11 @@ mod tests {
     #[test]
     fn resamples_to_output_rate() {
         // Source at 50 Hz played at 100 Hz output: half steps.
-        let mut p = SamplePlayer::new(ramp(3, 50), 100, PlayerConfig::default());
+        let cfg = PlayerConfig {
+            interpolation: Interpolation::Linear,
+            ..Default::default()
+        };
+        let mut p = SamplePlayer::new(ramp(3, 50), 100, cfg);
         assert_eq!(collect(&mut p, 100), vec![0.0, 0.5, 1.0, 1.5, 2.0]);
     }
 
@@ -220,6 +326,47 @@ mod tests {
         let mut p = SamplePlayer::new(ramp(4, 100), 100, cfg);
         assert_eq!(collect(&mut p, 7), vec![0.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0]);
         assert!(!p.is_finished());
+    }
+
+    #[test]
+    fn interpolators_agree_on_smooth_signals() {
+        let sine: Vec<f32> = (0..2_000).map(|i| sinf(i as f32 * 0.05)).collect();
+        let sample = Arc::new(Sample::mono(sine, 1_000).unwrap());
+        for interpolation in [
+            Interpolation::Linear,
+            Interpolation::Hermite,
+            Interpolation::Sinc,
+        ] {
+            let cfg = PlayerConfig {
+                semitones: 7.0,
+                interpolation,
+                ..Default::default()
+            };
+            let mut p = SamplePlayer::new(sample.clone(), 1_000, cfg);
+            let ratio = semitones_to_ratio(7.0);
+            for n in 0..1_000 {
+                let (l, _) = p.next_frame().unwrap();
+                let expected = sinf((n as f64 * ratio * 0.05) as f32);
+                if n > 20 {
+                    let tol = if interpolation == Interpolation::Linear {
+                        1e-3
+                    } else {
+                        1e-4
+                    };
+                    assert!(
+                        (l - expected).abs() < tol,
+                        "{interpolation:?} {n}: {l} vs {expected}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sinc_table_rows_are_normalised() {
+        for row in sinc_table() {
+            assert!((row.iter().sum::<f32>() - 1.0).abs() < 1e-5);
+        }
     }
 
     #[test]
