@@ -144,11 +144,13 @@ impl SamplePlayer {
         let frame = self.read(self.position);
         self.position += self.step;
         match self.loop_region {
-            Some((start, end)) if self.position >= end => {
-                let len = end - start;
-                self.position = start + (self.position - end) % len;
+            Some((start, end)) => {
+                if self.position >= end {
+                    let len = end - start;
+                    self.position = start + (self.position - end) % len;
+                }
             }
-            _ => {
+            None => {
                 if self.position > (self.sample.frames() - 1) as f64 {
                     self.finished = true;
                 }
@@ -366,6 +368,23 @@ mod tests {
     fn sinc_table_rows_are_normalised() {
         for row in sinc_table() {
             assert!((row.iter().sum::<f32>() - 1.0).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn pitched_loops_never_finish() {
+        // Regression: positions between the last frame and the loop end
+        // used to end the loop for non-integer playback rates.
+        for semitones in [-12.0, 5.0, 7.3, 11.0] {
+            let cfg = PlayerConfig {
+                loop_region: Some((0.0, 0.1)),
+                semitones,
+                ..Default::default()
+            };
+            let mut p = SamplePlayer::new(ramp(10, 100), 100, cfg);
+            for _ in 0..10_000 {
+                assert!(p.next_frame().is_some(), "{semitones}");
+            }
         }
     }
 

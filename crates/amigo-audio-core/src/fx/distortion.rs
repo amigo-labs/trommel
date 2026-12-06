@@ -15,12 +15,22 @@ impl Distortion {
         Self { mode, drive, mix }
     }
 
+    fn gain(&self) -> f32 {
+        1.0 + self.drive.clamp(0.0, 1.0) * 24.0
+    }
+
     #[inline]
     fn shape(&self, x: f32) -> f32 {
-        let gain = 1.0 + self.drive.clamp(0.0, 1.0) * 24.0;
+        let gain = self.gain();
+        self.shape_with(x, gain, 1.0 / tanhf(gain))
+    }
+
+    /// `inv_norm` = `1 / tanh(gain)`, hoisted out of the sample loop.
+    #[inline]
+    fn shape_with(&self, x: f32, gain: f32, inv_norm: f32) -> f32 {
         let y = x * gain;
         match self.mode {
-            DistortionType::Soft => tanhf(y) / tanhf(gain),
+            DistortionType::Soft => tanhf(y) * inv_norm,
             DistortionType::Hard => y.clamp(-1.0, 1.0),
             DistortionType::Foldback => 1.0 - (((y + 1.0).rem_euclid(4.0)) - 2.0).abs(),
         }
@@ -30,8 +40,10 @@ impl Distortion {
 impl AudioEffect for Distortion {
     fn process(&mut self, buffer: &mut [f32], _sample_rate: u32) {
         let amount = self.mix.clamp(0.0, 1.0);
+        let gain = self.gain();
+        let inv_norm = 1.0 / tanhf(gain);
         for s in buffer.iter_mut() {
-            *s = mix(*s, self.shape(*s), amount);
+            *s = mix(*s, self.shape_with(*s, gain, inv_norm), amount);
         }
     }
 
