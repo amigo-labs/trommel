@@ -34,6 +34,40 @@ pub fn powf(x: f32, y: f32) -> f32 {
     libm::powf(x, y)
 }
 
+/// Tangent (f32), deterministic across platforms.
+#[inline]
+pub fn tanf(x: f32) -> f32 {
+    libm::tanf(x)
+}
+
+/// Hyperbolic tangent (f32), deterministic across platforms.
+#[inline]
+pub fn tanhf(x: f32) -> f32 {
+    libm::tanhf(x)
+}
+
+/// Base-10 logarithm (f32), deterministic across platforms.
+#[inline]
+pub fn log10f(x: f32) -> f32 {
+    libm::log10f(x)
+}
+
+/// Decibels to linear gain.
+#[inline]
+pub fn db_to_gain(db: f32) -> f32 {
+    libm::powf(10.0, db / 20.0)
+}
+
+/// Linear gain to decibels (`-200` for silence).
+#[inline]
+pub fn gain_to_db(gain: f32) -> f32 {
+    if gain <= 1e-10 {
+        -200.0
+    } else {
+        20.0 * log10f(gain)
+    }
+}
+
 /// Converts a semitone offset into a playback-rate ratio.
 #[inline]
 pub fn semitones_to_ratio(semitones: f64) -> f64 {
