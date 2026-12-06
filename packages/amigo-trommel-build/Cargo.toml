@@ -1,0 +1,25 @@
+[package]
+name = "amigo-trommel-build"
+description = "Builds amigo-trommel projects into .trommel bundles for the Amigo Engine"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "amigo-trommel-build"
+path = "src/main.rs"
+
+[dependencies]
+amigo-audio-core = { path = "../../crates/amigo-audio-core" }
+clap = { version = "4.6", features = ["derive"] }
+notify = "9"
+rquickjs = { version = "0.15", features = ["loader"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+swc_core = { version = "86", features = ["ecma_parser", "ecma_parser_typescript", "ecma_transforms_typescript", "ecma_transforms", "ecma_codegen", "ecma_ast", "common"] }
+
+[lints]
+workspace = true

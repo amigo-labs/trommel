@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/amigo-audio-core"]
+members = ["crates/amigo-audio-core", "packages/amigo-trommel-build"]
 
 [workspace.package]
 publish = false
