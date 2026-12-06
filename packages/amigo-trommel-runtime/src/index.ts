@@ -33,4 +33,11 @@ export { WebAudioEngine, type WebAudioEngineOptions } from './engine-bridge/web.
 export { NativeAudioEngine, type TrommelNativeBridge } from './engine-bridge/native.js';
 export type { MainToWorklet, WorkletToMain } from './engine-bridge/protocol.js';
 
-export { decodeAudio, initCoreWasm, type DecodedAudio } from './audio/core-wasm.js';
+export {
+  computeSpectrogram,
+  decodeAudio,
+  filterResponse,
+  initCoreWasm,
+  type DecodedAudio,
+  type SpectrogramData,
+} from './audio/core-wasm.js';

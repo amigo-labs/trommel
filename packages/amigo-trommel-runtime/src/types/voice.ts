@@ -149,6 +149,9 @@ export interface Eq3Fx {
 
 export type FxConfig = DistortionFx | DelayFx | ReverbFx | ChorusFx | BitcrusherFx | Eq3Fx;
 
+/** An FX slot in a voice: the effect plus an optional bypass switch. */
+export type FxSlot = FxConfig & { bypass?: boolean };
+
 /** Bus compressor (mixer FX). */
 export interface CompressorFx {
   kind: 'compressor';
@@ -230,7 +233,7 @@ export interface VoiceDefinition<TParams extends string = string> {
   source: VoiceSource;
   modulation?: ModulationSlot[];
   filter?: FilterConfig;
-  fx?: FxConfig[];
+  fx?: FxSlot[];
   externalParams?: TParams[];
   paramBindings?: ParamBindings<TParams>;
   polyphony?: PolyphonyConfig;

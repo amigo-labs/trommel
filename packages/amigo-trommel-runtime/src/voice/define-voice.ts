@@ -2,7 +2,7 @@ import type { AudioEngine } from '../types/engine.js';
 import { AudioEngineError, VoiceDefinitionError } from '../types/errors.js';
 import type {
   FilterConfig,
-  FxConfig,
+  FxSlot,
   InstanceId,
   ModulationSlot,
   ParamBindings,
@@ -20,7 +20,7 @@ export interface VoiceInput<TParams extends string> {
   source: VoiceSource;
   modulation?: ModulationSlot[];
   filter?: FilterConfig;
-  fx?: FxConfig[];
+  fx?: FxSlot[];
   externalParams?: readonly TParams[];
   paramBindings?: ParamBindings<TParams>;
   /** Default `'mono'`. */
