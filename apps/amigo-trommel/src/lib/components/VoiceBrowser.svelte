@@ -9,6 +9,17 @@
 
   let fileInput: HTMLInputElement | undefined = $state();
 
+  let creating = $state(false);
+  let newName = $state('');
+  let newSample = $state('');
+
+  async function createVoice() {
+    if (!newName.trim() || !newSample) return;
+    await app.createVoice(newName, newSample);
+    creating = false;
+    newName = '';
+  }
+
   function onFiles(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     if (input.files) void app.importFiles(input.files);
@@ -41,6 +52,21 @@
     {/if}
   </div>
   <div class="footer">
+    {#if creating}
+      <div class="create">
+        <input class="text" placeholder="Name" bind:value={newName} data-testid="new-voice-name" />
+        <select bind:value={newSample} data-testid="new-voice-sample">
+          <option value="" disabled>Sample wählen</option>
+          {#each app.samples as s (s)}<option value={s}>{s}</option>{/each}
+        </select>
+        <div class="row">
+          <button onclick={createVoice} disabled={!newName.trim() || !newSample} data-testid="create-voice">Anlegen</button>
+          <button onclick={() => (creating = false)}>Abbrechen</button>
+        </div>
+      </div>
+    {:else}
+      <button onclick={() => (creating = true)} disabled={!app.project?.writable || !app.samples.length}>+ Neue Voice</button>
+    {/if}
     <input bind:this={fileInput} type="file" accept="audio/*,.wav,.flac,.aif,.aiff,.ogg,.mp3" multiple hidden onchange={onFiles} />
     <button onclick={() => fileInput?.click()} disabled={!app.project?.writable}>Sample importieren</button>
   </div>
@@ -55,6 +81,9 @@
   .empty { color: var(--muted); padding: 8px; }
   .problems { color: var(--danger); }
   .problem { font-size: 12px; color: var(--danger); padding: 4px; overflow-wrap: anywhere; }
-  .footer { padding: 8px; border-top: 1px solid var(--line); }
+  .footer { padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
   .footer button { width: 100%; }
+  .create { display: flex; flex-direction: column; gap: 4px; }
+  .create .row { display: flex; gap: 4px; }
+  .text, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px; font: inherit; }
 </style>

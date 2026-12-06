@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { app } from './lib/project/app-state.svelte.js';
   import { BrowserProjectFs, fetchProject } from './lib/project/fs.js';
   import VoiceBrowser from './lib/components/VoiceBrowser.svelte';
@@ -16,12 +17,20 @@
   }
 
   async function openDemo() {
-    await app.openProject(await fetchProject('./demo'));
+    // `?writable` opens an in-memory, editable copy (used by e2e tests).
+    const writable = new URLSearchParams(location.search).has('writable');
+    await app.openProject(await fetchProject('./demo', writable));
   }
+
+  // Every edit of the draft: validate, reload into the engine, save the TS file.
+  $effect(() => {
+    const json = app.draftJson;
+    untrack(() => void app.applyDraft(json));
+  });
 
   function onKey(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
-    if (event.code === 'Space' && !['INPUT', 'TEXTAREA', 'BUTTON'].includes(target.tagName)) {
+    if (event.code === 'Space' && !['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes(target.tagName)) {
       event.preventDefault();
       void app.trigger();
     }

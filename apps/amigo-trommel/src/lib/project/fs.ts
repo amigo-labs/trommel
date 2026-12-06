@@ -93,7 +93,7 @@ export class MemoryProjectFs implements ProjectFs {
 }
 
 /** Loads a read-only project served over HTTP (`index.json` lists files). */
-export async function fetchProject(baseUrl: string): Promise<MemoryProjectFs> {
+export async function fetchProject(baseUrl: string, writable = false): Promise<MemoryProjectFs> {
   const index = (await (await fetch(`${baseUrl}/index.json`)).json()) as { name: string; files: string[] };
   const files: Record<string, Uint8Array> = {};
   await Promise.all(
@@ -102,7 +102,7 @@ export async function fetchProject(baseUrl: string): Promise<MemoryProjectFs> {
       files[path] = new Uint8Array(await res.arrayBuffer());
     }),
   );
-  return new MemoryProjectFs(index.name, files, false);
+  return new MemoryProjectFs(index.name, files, writable);
 }
 
 // ------------------------------------------------- File System Access API
