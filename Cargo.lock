@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "amigo-audio-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hound",
  "libm",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "amigo-trommel-build"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "amigo-audio-core",
  "amigo-trommel-js",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "amigo-trommel-js"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "amigo-audio-core",
  "rquickjs",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "amigo-trommel-native-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "amigo-audio-core",
  "cpal",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "amigo-trommel-player"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "amigo-audio-core",
  "amigo-trommel-build",
@@ -2308,7 +2308,7 @@ checksum = "0d15f4f5898bcfc5d8a8e45ed30b2f108d710c1a2e5489dbf80e078f707181bc"
 
 [[package]]
 name = "trommel-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "amigo-audio-core",
  "amigo-trommel-build",
@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "trommel-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "tempfile",
