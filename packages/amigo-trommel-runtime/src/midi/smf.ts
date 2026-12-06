@@ -53,7 +53,33 @@ function trackData(events: { tick: number; order: number; bytes: number[] }[]): 
   return out;
 }
 
-const text = (s: string) => [...new TextEncoder().encode(s)];
+// UTF-8 by hand: QuickJS (amigo-trommel-build, agent tools) has no TextEncoder.
+const text = (s: string): number[] => {
+  const out: number[] = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return out;
+};
+
+const decodeText = (data: Uint8Array): string => {
+  let out = '';
+  for (let i = 0; i < data.length; ) {
+    const b = data[i++]!;
+    let c = b;
+    let extra = 0;
+    if (b >= 0xf0) [c, extra] = [b & 7, 3];
+    else if (b >= 0xe0) [c, extra] = [b & 15, 2];
+    else if (b >= 0xc0) [c, extra] = [b & 31, 1];
+    for (; extra > 0 && i < data.length; extra--) c = (c << 6) | (data[i++]! & 63);
+    out += String.fromCodePoint(c);
+  }
+  return out;
+};
 
 /** Writes a format-1 SMF (track 0 = tempo map). */
 export function writeMidiFile(file: MidiFile): Uint8Array {
@@ -139,7 +165,7 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
         if (meta === 0x51 && mlen === 3) {
           const us = ((data[0] ?? 0) << 16) | ((data[1] ?? 0) << 8) | (data[2] ?? 0);
           file.tempos.push({ tick, bpm: 60_000_000 / us });
-        } else if (meta === 0x03) track.name = new TextDecoder().decode(data);
+        } else if (meta === 0x03) track.name = decodeText(data);
         continue;
       }
       if (b === 0xf0 || b === 0xf7) {

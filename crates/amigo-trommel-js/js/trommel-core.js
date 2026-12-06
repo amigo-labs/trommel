@@ -7943,9 +7943,445 @@ ${tracks.map((t) => `    ${t},`).join("\n")}
 });
 `;
 }
+// src/midi/smf.ts
+var MidiFileError = class extends Error {};
+function vlq(n) {
+	const bytes = [n & 127];
+	for (n >>>= 7; n > 0; n >>>= 7) bytes.unshift(n & 127 | 128);
+	return bytes;
+}
+function chunk(type, data) {
+	const len = data.length;
+	return [...type].map((c) => c.charCodeAt(0)).concat([
+		len >>> 24 & 255,
+		len >>> 16 & 255,
+		len >>> 8 & 255,
+		len & 255
+	], data);
+}
+function trackData(events) {
+	events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+	const out = [];
+	let last = 0;
+	for (const e of events) {
+		out.push(...vlq(e.tick - last), ...e.bytes);
+		last = e.tick;
+	}
+	out.push(0, 255, 47, 0);
+	return out;
+}
+var text = (s) => {
+	const out = [];
+	for (const ch of s) {
+		const c = ch.codePointAt(0) ?? 0;
+		if (c < 128) out.push(c);
+		else if (c < 2048) out.push(192 | c >> 6, 128 | c & 63);
+		else if (c < 65536) out.push(224 | c >> 12, 128 | c >> 6 & 63, 128 | c & 63);
+		else out.push(240 | c >> 18, 128 | c >> 12 & 63, 128 | c >> 6 & 63, 128 | c & 63);
+	}
+	return out;
+};
+var decodeText = (data) => {
+	let out = "";
+	for (let i = 0; i < data.length;) {
+		const b = data[i++];
+		let c = b;
+		let extra = 0;
+		if (b >= 240) [c, extra] = [b & 7, 3];
+		else if (b >= 224) [c, extra] = [b & 15, 2];
+		else if (b >= 192) [c, extra] = [b & 31, 1];
+		for (; extra > 0 && i < data.length; extra--) c = c << 6 | data[i++] & 63;
+		out += String.fromCodePoint(c);
+	}
+	return out;
+};
+/** Writes a format-1 SMF (track 0 = tempo map). */
+function writeMidiFile(file) {
+	const tempoTrack = trackData((file.tempos.length ? file.tempos : [{
+		tick: 0,
+		bpm: 120
+	}]).map((t) => {
+		const us = Math.round(6e7 / t.bpm);
+		return {
+			tick: t.tick,
+			order: 0,
+			bytes: [
+				255,
+				81,
+				3,
+				us >>> 16 & 255,
+				us >>> 8 & 255,
+				us & 255
+			]
+		};
+	}));
+	const tracks = file.tracks.map((t) => {
+		const events = [];
+		if (t.name) {
+			const name = text(t.name);
+			events.push({
+				tick: 0,
+				order: 0,
+				bytes: [
+					255,
+					3,
+					...vlq(name.length),
+					...name
+				]
+			});
+		}
+		for (const c of t.controllers ?? []) events.push({
+			tick: c.tick,
+			order: 1,
+			bytes: [
+				176 | c.channel & 15,
+				c.controller & 127,
+				c.value & 127
+			]
+		});
+		for (const n of t.notes) {
+			events.push({
+				tick: n.tick + Math.max(1, n.duration),
+				order: 0,
+				bytes: [
+					128 | n.channel & 15,
+					n.note & 127,
+					0
+				]
+			});
+			events.push({
+				tick: n.tick,
+				order: 2,
+				bytes: [
+					144 | n.channel & 15,
+					n.note & 127,
+					Math.max(1, Math.min(127, n.velocity))
+				]
+			});
+		}
+		return trackData(events);
+	});
+	const count = tracks.length + 1;
+	const header = chunk("MThd", [
+		0,
+		1,
+		count >> 8 & 255,
+		count & 255,
+		file.ppq >> 8 & 255,
+		file.ppq & 255
+	]);
+	return new Uint8Array([
+		...header,
+		...chunk("MTrk", tempoTrack),
+		...tracks.flatMap((t) => chunk("MTrk", t))
+	]);
+}
+/** Parses an SMF (format 0 or 1; SMPTE time division is not supported). */
+function parseMidiFile(bytes) {
+	let pos = 0;
+	const u8 = () => {
+		if (pos >= bytes.length) throw new MidiFileError("unexpected end of file");
+		return bytes[pos++];
+	};
+	const u16 = () => u8() << 8 | u8();
+	const u32 = () => (u8() << 24 | u8() << 16 | u8() << 8 | u8()) >>> 0;
+	const tag = () => String.fromCharCode(u8(), u8(), u8(), u8());
+	const readVlq = () => {
+		let n = 0;
+		for (let i = 0; i < 4; i++) {
+			const b = u8();
+			n = n << 7 | b & 127;
+			if (!(b & 128)) return n;
+		}
+		throw new MidiFileError("invalid variable-length quantity");
+	};
+	if (tag() !== "MThd") throw new MidiFileError("not a MIDI file");
+	const headerLen = u32();
+	const format = u16();
+	const ntracks = u16();
+	const division = u16();
+	pos += headerLen - 6;
+	if (format > 1) throw new MidiFileError(`MIDI format ${format} is not supported`);
+	if (division & 32768) throw new MidiFileError("SMPTE time division is not supported");
+	const file = {
+		ppq: division,
+		tempos: [],
+		tracks: []
+	};
+	for (let t = 0; t < ntracks && pos < bytes.length; t++) {
+		const type = tag();
+		const len = u32();
+		const end = pos + len;
+		if (type !== "MTrk") {
+			pos = end;
+			continue;
+		}
+		const track = {
+			notes: [],
+			controllers: []
+		};
+		const open = /* @__PURE__ */ new Map();
+		let tick = 0;
+		let status = 0;
+		while (pos < end) {
+			tick += readVlq();
+			let b = u8();
+			if (b === 255) {
+				const meta = u8();
+				const mlen = readVlq();
+				const data = bytes.subarray(pos, pos + mlen);
+				pos += mlen;
+				if (meta === 81 && mlen === 3) {
+					const us = (data[0] ?? 0) << 16 | (data[1] ?? 0) << 8 | (data[2] ?? 0);
+					file.tempos.push({
+						tick,
+						bpm: 6e7 / us
+					});
+				} else if (meta === 3) track.name = decodeText(data);
+				continue;
+			}
+			if (b === 240 || b === 247) {
+				pos += readVlq();
+				continue;
+			}
+			let first;
+			if (b & 128) {
+				status = b;
+				first = u8();
+			} else {
+				if (!status) throw new MidiFileError("running status without status byte");
+				first = b;
+				b = status;
+			}
+			const kind = status & 240;
+			const channel = status & 15;
+			const second = kind === 192 || kind === 208 ? 0 : u8();
+			const key = channel * 128 + first;
+			if (kind === 144 && second > 0) open.set(key, {
+				tick,
+				velocity: second
+			});
+			else if (kind === 128 || kind === 144 && second === 0) {
+				const on = open.get(key);
+				if (on) {
+					track.notes.push({
+						tick: on.tick,
+						duration: tick - on.tick,
+						channel,
+						note: first,
+						velocity: on.velocity
+					});
+					open.delete(key);
+				}
+			} else if (kind === 176) track.controllers?.push({
+				tick,
+				channel,
+				controller: first,
+				value: second
+			});
+		}
+		for (const [key, on] of open) track.notes.push({
+			tick: on.tick,
+			duration: tick - on.tick,
+			channel: Math.floor(key / 128),
+			note: key % 128,
+			velocity: on.velocity
+		});
+		track.notes.sort((a, c) => a.tick - c.tick || a.note - c.note);
+		pos = end;
+		if (track.notes.length || track.controllers?.length || track.name) file.tracks.push(track);
+	}
+	file.tempos.sort((a, c) => a.tick - c.tick);
+	return file;
+}
+// src/midi/gm.ts
+/** General MIDI percussion (channel 10) mapping. */
+/** GM drum note → Trommel voice name (Strudel alias targets). */
+var GM_DRUMS = {
+	35: "kick",
+	36: "kick",
+	37: "rimshot",
+	38: "snare",
+	39: "clap",
+	40: "snare",
+	41: "lowtom",
+	42: "hihat",
+	43: "lowtom",
+	44: "hihat",
+	45: "midtom",
+	46: "openhat",
+	47: "midtom",
+	48: "hitom",
+	49: "crash",
+	50: "hitom",
+	51: "ride",
+	56: "cowbell",
+	57: "crash",
+	59: "ride"
+};
+/** Voice name → canonical GM note. */
+var GM_NOTE_FOR_VOICE = {
+	kick: 36,
+	rimshot: 37,
+	snare: 38,
+	clap: 39,
+	lowtom: 41,
+	hihat: 42,
+	midtom: 45,
+	openhat: 46,
+	hitom: 48,
+	crash: 49,
+	ride: 51,
+	cowbell: 56
+};
+// src/midi/pattern-midi.ts
+/** Pattern ↔ MIDI conversion (export to DAWs, import as step tracks). */
+/** GM note of a voice if it is a drum voice (by name or Strudel alias). */
+function gmNoteOf(voice) {
+	return GM_NOTE_FOR_VOICE[voice] ?? GM_NOTE_FOR_VOICE[STRUDEL_ALIASES[voice] ?? ""];
+}
+/**
+* Exports a pattern as SMF data: one track per voice; drum voices on
+* channel 10 with GM notes, other voices on their own channel with
+* `rootNote + pitch` as note number.
+*/
+function patternToMidi(def, pool, options = {}) {
+	const cycles = options.cycles ?? 1;
+	const ppq = options.ppq ?? 480;
+	const tempo = def.tempo ?? 120;
+	const events = queryEvents({
+		...def,
+		humanize: 0
+	}, 0, cycles, pool);
+	const toTick = (seconds) => Math.round(seconds * tempo / 60 * ppq);
+	const byVoice = /* @__PURE__ */ new Map();
+	let nextChannel = 0;
+	const channels = /* @__PURE__ */ new Map();
+	for (const e of events) {
+		const gm = gmNoteOf(e.voice);
+		let channel = 9;
+		if (gm === void 0) {
+			if (!channels.has(e.voice)) {
+				if (nextChannel === 9) nextChannel++;
+				channels.set(e.voice, Math.min(15, nextChannel++));
+			}
+			channel = channels.get(e.voice) ?? 0;
+		}
+		const root = pool.get(e.voice)?.rootMidi ?? 60;
+		const pitch = typeof e.params.pitch === "number" ? e.params.pitch : 0;
+		const velocity = typeof e.params.velocity === "number" ? e.params.velocity : 1;
+		const note = {
+			tick: toTick(e.time),
+			duration: Math.max(1, toTick(e.duration)),
+			channel,
+			note: Math.max(0, Math.min(127, Math.round(gm ?? root + pitch))),
+			velocity: Math.max(1, Math.min(127, Math.round(velocity * 127)))
+		};
+		byVoice.set(e.voice, [...byVoice.get(e.voice) ?? [], note]);
+	}
+	return {
+		ppq,
+		tempos: [{
+			tick: 0,
+			bpm: tempo
+		}],
+		tracks: [...byVoice].map(([name, notes]) => ({
+			name,
+			notes
+		}))
+	};
+}
+/** Lists the channels of a MIDI file (for the voice-assignment dialog). */
+function midiChannels(file) {
+	const out = /* @__PURE__ */ new Map();
+	file.tracks.forEach((t, track) => {
+		for (const n of t.notes) {
+			const key = `${track}:${n.channel}`;
+			const info = out.get(key) ?? {
+				key,
+				track,
+				channel: n.channel,
+				name: t.name,
+				notes: 0,
+				isDrums: n.channel === 9,
+				noteNumbers: []
+			};
+			info.notes++;
+			if (!info.noteNumbers.includes(n.note)) info.noteNumbers.push(n.note);
+			out.set(key, info);
+		}
+	});
+	return [...out.values()].map((c) => ({
+		...c,
+		noteNumbers: c.noteNumbers.sort((a, b) => a - b)
+	}));
+}
+/** Suggested voice for a drum note (GM mapping), if any. */
+function suggestDrumVoice(note) {
+	return GM_DRUMS[note];
+}
+/**
+* Quantizes a MIDI file onto step tracks. `assign(note, channelKey)`
+* returns the voice for a note (or `undefined` to drop it). One bar
+* (= one Strudel cycle) is 4 quarter notes.
+*/
+function midiToStepTracks(file, assign, stepsPerBar = 16) {
+	const tempo = file.tempos[0]?.bpm ?? 120;
+	const ticksPerBar = file.ppq * 4;
+	const ticksPerStep = ticksPerBar / stepsPerBar;
+	let lastTick = 0;
+	for (const t of file.tracks) for (const n of t.notes) lastTick = Math.max(lastTick, n.tick + 1);
+	const bars = Math.max(1, Math.ceil(lastTick / ticksPerBar));
+	const total = bars * stepsPerBar;
+	const tracks = /* @__PURE__ */ new Map();
+	let offGrid = 0;
+	file.tracks.forEach((t, track) => {
+		for (const n of t.notes) {
+			const voice = assign(n, `${track}:${n.channel}`);
+			if (!voice) continue;
+			const exact = n.tick / ticksPerStep;
+			const step = Math.round(exact);
+			if (Math.abs(exact - step) > .05) offGrid++;
+			if (step >= total) continue;
+			const st = tracks.get(voice) ?? {
+				voice,
+				steps: Array.from({ length: total }, () => ({
+					on: false,
+					velocity: 1
+				}))
+			};
+			st.steps[step] = {
+				on: true,
+				velocity: Math.round(n.velocity / 127 * 100) / 100
+			};
+			if (n.channel !== 9) {
+				st.notes ??= Array.from({ length: total }, () => null);
+				st.notes[step] = n.note;
+			}
+			tracks.set(voice, st);
+		}
+	});
+	return {
+		tempo: Math.round(tempo * 100) / 100,
+		bars,
+		stepsPerBar,
+		tracks: [...tracks.values()],
+		offGrid
+	};
+}
+/** Strudel code of an imported step track (`s(...)` or `note(...).s(...)`). */
+function stepTrackCode(track, bars) {
+	const tokens = track.steps.map((st, i) => st.on ? track.notes ? String(track.notes[i] ?? 60) : track.voice : "~");
+	const velocities = new Set(track.steps.filter((st) => st.on).map((st) => st.velocity));
+	let code = track.notes ? `note("${tokens.join(" ")}").s("${track.voice}")` : `s("${tokens.join(" ")}")`;
+	if (velocities.size > 1) code += `.gain("${track.steps.map((st) => st.on ? st.velocity : 1).join(" ")}")`;
+	else if (velocities.size === 1 && !velocities.has(1)) code += `.gain(${[...velocities][0]})`;
+	if (bars > 1) code += `.slow(${bars})`;
+	return code;
+}
 // src/core.ts
 /** `defineConfig` for `trommel.config.ts` (identity, typed). */
 function defineConfig(config) {
 	return config;
 }
-export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, PatternSourceError, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, VoiceRewriteError, addTrack, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, ensureImports, envelope, eq3, filter, findStack, fxCall, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, literal, matchBracket, midiToNote, mixerLiteral, moveTrack, newPatternSource, noteToMidi, patternDefinitionOf, patternToEventStream, queryEvents, removeTrack, replaceTrack, resolveVoice, reverb, sample, serializeVoiceDefinition, setPatternMixer, setPatternNumber, setPatternProperty, dist_exports as strudelCore, strudelModules, updateVoiceSource, voiceArgument, voiceDefinitionOf, voiceFile, voicePool };
+export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, PatternSourceError, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, VoiceRewriteError, addTrack, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, ensureImports, envelope, eq3, filter, findStack, fxCall, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, literal, matchBracket, midiChannels, midiToNote, midiToStepTracks, mixerLiteral, moveTrack, newPatternSource, noteToMidi, parseMidiFile, patternDefinitionOf, patternToEventStream, patternToMidi, queryEvents, removeTrack, replaceTrack, resolveVoice, reverb, sample, serializeVoiceDefinition, setPatternMixer, setPatternNumber, setPatternProperty, stepTrackCode, dist_exports as strudelCore, strudelModules, suggestDrumVoice, updateVoiceSource, voiceArgument, voiceDefinitionOf, voiceFile, voicePool, writeMidiFile };
