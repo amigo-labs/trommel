@@ -15,7 +15,7 @@ Phase 1 in Umsetzung (Pincel steht auf v1.21, die Voraussetzung ist erfüllt). S
 
 | Spec | Status |
 |---|---|
-| amigo-audio-core | implementing (alle Schritte umgesetzt, `stable` nach grüner CI) |
+| amigo-audio-core | stable |
 | amigo-trommel-runtime | implementing (Tauri-Integration offen) |
 | amigo-trommel-build | implementing (Opus/OGG offen) |
 | voice-mode | implementing |

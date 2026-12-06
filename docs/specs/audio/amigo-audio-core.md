@@ -1,6 +1,6 @@
 ---
 title: amigo-audio-core
-status: implementing
+status: stable
 phase: 1
 parent: amigo-trommel.md
 last_updated: 2026-12-06
