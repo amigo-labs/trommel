@@ -1,0 +1,20 @@
+[package]
+name = "amigo-trommel-player"
+description = "Loads and plays .trommel bundles (voices, static and dynamic patterns) for the Amigo Engine"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+amigo-audio-core = { path = "../amigo-audio-core" }
+amigo-trommel-js = { path = "../amigo-trommel-js" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+amigo-trommel-build = { path = "../../packages/amigo-trommel-build" }
+
+[lints]
+workspace = true
