@@ -11,6 +11,10 @@ export { filter, type FilterOptions } from './voice/filter.js';
 export {
   bitcrusher,
   chorus,
+  compressor,
+  limiter,
+  type CompressorOptions,
+  type LimiterOptions,
   delay,
   distortion,
   eq3,

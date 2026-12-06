@@ -1,4 +1,7 @@
-import type { InstanceId, ParamValue, Voice, VoiceDefinition, VoiceTriggerParams } from './voice.js';
+import type { InstanceId, MixerConfig, ParamValue, Voice, VoiceDefinition, VoiceTriggerParams } from './voice.js';
+
+/** Resampling quality of the engine. */
+export type Interpolation = 'linear' | 'hermite' | 'sinc';
 
 export interface AudioEngineConfig {
   /** Output sample rate (Hz). Default 48000. */
@@ -46,6 +49,11 @@ export interface AudioEngine {
 
   setTrack(trackId: string, settings: TrackSettings): void;
   setMasterGain(gain: number): void;
+  /** Applies a mixer setup (busses, sends, track/bus/master FX). */
+  applyMixer(config: MixerConfig): Promise<void>;
+  /** Tempo in BPM for beat-synced delays and LFOs. */
+  setTempo(bpm: number): void;
+  setInterpolation(quality: Interpolation): void;
 
   /** Current time of the engine clock in seconds. */
   readonly currentTime: number;

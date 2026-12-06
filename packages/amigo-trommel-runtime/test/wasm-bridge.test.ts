@@ -6,7 +6,13 @@ import {
   VoiceLoadError,
   WebAudioEngine,
   defineVoice,
+  delay,
+  distortion,
   envelope,
+  filter,
+  lfo,
+  limiter,
+  reverb,
   sample,
   serializeVoiceDefinition,
 } from '../src/index.js';
@@ -68,6 +74,37 @@ describe('WorkletCore with the real WASM engine', () => {
     core.handle({ type: 'trigger', voiceId: 'kick', instanceId: 1, params: '{}' });
     expect(renderPeak(core, 20)).toBe(0);
     expect(log.some((m) => m.type === 'meter' && m.activeInstances === 1)).toBe(true);
+  });
+});
+
+describe('voices with modulation, filter and FX through WASM', () => {
+  it('render and honour mixer config', () => {
+    const lead = defineVoice({
+      source: sample({ file: 'kick-808.wav', loop: true }),
+      modulation: [
+        envelope({ target: 'amp', attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 }),
+        lfo({ target: 'filter.cutoff', waveform: 'sine', rate: 4, amount: 1 }),
+      ],
+      filter: filter({ type: 'lowpass', cutoff: 1200, resonance: 0.4 }),
+      fx: [distortion({ drive: 0.3 }), delay({ time: '1/8', feedback: 0.3, mix: 0.2 }), reverb()],
+    });
+    const { core, log } = coreWithLog();
+    core.handle({ type: 'load_sample', requestId: 1, key: 'kick-808.wav', bytes: fixture('kick-808.wav').buffer as ArrayBuffer });
+    core.handle({ type: 'load_voice', requestId: 2, id: 'lead', definition: serializeVoiceDefinition(lead) });
+    core.handle({
+      type: 'apply_mixer',
+      requestId: 3,
+      config: JSON.stringify({ busses: { verb: { fx: [reverb({ mix: 1 })] } }, master: { fx: [limiter({ ceiling: -6 })] } }),
+    });
+    core.handle({ type: 'set_tempo', bpm: 140 });
+    core.handle({ type: 'set_interpolation', quality: 'sinc' });
+    expect(log.map((m) => m.type)).toEqual(['ack', 'ack', 'ack']);
+    core.handle({ type: 'trigger', voiceId: 'lead', instanceId: 1, params: '{}' });
+    const peak = renderPeak(core, 40);
+    expect(peak).toBeGreaterThan(0.05);
+    expect(peak).toBeLessThanOrEqual(0.5013);
+    core.handle({ type: 'apply_mixer', requestId: 4, config: '{"master":{"fx":[{"kind":"limiter","ceiling":9}]}}' });
+    expect(log.at(-1)).toMatchObject({ type: 'error', requestId: 4 });
   });
 });
 

@@ -1,6 +1,6 @@
-import type { AudioEngineConfig, TrackSettings } from '../types/engine.js';
+import type { AudioEngineConfig, Interpolation, TrackSettings } from '../types/engine.js';
 import { AudioEngineError, VoiceLoadError } from '../types/errors.js';
-import type { InstanceId, ParamValue, VoiceTriggerParams } from '../types/voice.js';
+import type { InstanceId, MixerConfig, ParamValue, VoiceTriggerParams } from '../types/voice.js';
 import { BaseAudioEngine, resolveConfig, toArrayBuffer } from './base.js';
 import type { MainToWorklet, WorkletToMain } from './protocol.js';
 
@@ -158,6 +158,18 @@ export class WebAudioEngine extends BaseAudioEngine {
 
   setMasterGain(gain: number): void {
     this.#post({ type: 'set_master_gain', gain });
+  }
+
+  applyMixer(config: MixerConfig): Promise<void> {
+    return this.#request((requestId) => ({ type: 'apply_mixer', requestId, config: JSON.stringify(config) }));
+  }
+
+  setTempo(bpm: number): void {
+    this.#post({ type: 'set_tempo', bpm });
+  }
+
+  setInterpolation(quality: Interpolation): void {
+    this.#post({ type: 'set_interpolation', quality });
   }
 
   async close(): Promise<void> {

@@ -81,6 +81,16 @@ export class WorkletCore {
         case 'set_master_gain':
           e.set_master_gain(message.gain);
           break;
+        case 'apply_mixer':
+          e.apply_mixer_json(message.config);
+          this.post({ type: 'ack', requestId: message.requestId });
+          break;
+        case 'set_tempo':
+          e.set_tempo(message.bpm);
+          break;
+        case 'set_interpolation':
+          e.set_interpolation(message.quality);
+          break;
       }
     } catch (err) {
       const requestId = 'requestId' in message ? message.requestId : undefined;

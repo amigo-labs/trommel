@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   bitcrusher,
   chorus,
+  compressor,
+  limiter,
   defineVoice,
   delay,
   deserializeVoiceDefinition,
@@ -62,6 +64,9 @@ describe('modulation, filter and fx builders', () => {
     expect(chorus({ rate: 1, depth: 0.5, mix: 0.5 }).kind).toBe('chorus');
     expect(bitcrusher({ bits: 8, sampleRate: 11025 }).mix).toBe(1);
     expect(eq3({ low: 3, mid: 0, high: -3 })).toMatchObject({ lowFreq: 250, highFreq: 4000 });
+    expect(compressor()).toEqual({ kind: 'compressor', threshold: -18, ratio: 4, attack: 0.01, release: 0.1, makeup: 0 });
+    expect(limiter()).toEqual({ kind: 'limiter', ceiling: -0.3, release: 0.05 });
+    expect(() => limiter({ ceiling: 3 })).toThrow(/ceiling/);
   });
 
   it('reject out-of-range values', () => {

@@ -31,6 +31,9 @@ function fakeBridge(): TrommelNativeBridge & { calls: unknown[][] } {
     setInstanceParam: (...a) => void calls.push(['setInstanceParam', ...a]),
     setTrack: (...a) => void calls.push(['setTrack', ...a]),
     setMasterGain: (...a) => void calls.push(['setMasterGain', ...a]),
+    applyMixer: (...a) => void calls.push(['applyMixer', ...a]),
+    setTempo: (...a) => void calls.push(['setTempo', ...a]),
+    setInterpolation: (...a) => void calls.push(['setInterpolation', ...a]),
     meter: () => JSON.stringify({ peakLeft: 0.5, peakRight: 0.25, activeInstances: 2 }),
   };
 }

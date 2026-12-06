@@ -1,6 +1,6 @@
-import type { AudioEngineConfig, EngineMeter, TrackSettings } from '../types/engine.js';
+import type { AudioEngineConfig, EngineMeter, Interpolation, TrackSettings } from '../types/engine.js';
 import { AudioEngineError, VoiceLoadError } from '../types/errors.js';
-import type { InstanceId, ParamValue, VoiceTriggerParams } from '../types/voice.js';
+import type { InstanceId, MixerConfig, ParamValue, VoiceTriggerParams } from '../types/voice.js';
 import { BaseAudioEngine } from './base.js';
 
 /**
@@ -22,6 +22,9 @@ export interface TrommelNativeBridge {
   setInstanceParam(instanceId: number, name: string, valueJson: string): void;
   setTrack(trackId: string, settingsJson: string): void;
   setMasterGain(gain: number): void;
+  applyMixer(configJson: string): void;
+  setTempo(bpm: number): void;
+  setInterpolation(quality: string): void;
   /** JSON of {@link EngineMeter}; optional. */
   meter?(): string;
 }
@@ -102,6 +105,22 @@ export class NativeAudioEngine extends BaseAudioEngine {
 
   setMasterGain(gain: number): void {
     this.#bridge.setMasterGain(gain);
+  }
+
+  async applyMixer(config: MixerConfig): Promise<void> {
+    try {
+      this.#bridge.applyMixer(JSON.stringify(config));
+    } catch (err) {
+      throw new AudioEngineError(`mixer: ${message(err)}`);
+    }
+  }
+
+  setTempo(bpm: number): void {
+    this.#bridge.setTempo(bpm);
+  }
+
+  setInterpolation(quality: Interpolation): void {
+    this.#bridge.setInterpolation(quality);
   }
 
   /** Polls the native meter (hosts call this from their UI loop). */

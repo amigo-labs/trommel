@@ -149,6 +149,54 @@ export interface Eq3Fx {
 
 export type FxConfig = DistortionFx | DelayFx | ReverbFx | ChorusFx | BitcrusherFx | Eq3Fx;
 
+/** Bus compressor (mixer FX). */
+export interface CompressorFx {
+  kind: 'compressor';
+  /** dB. */
+  threshold: number;
+  ratio: number;
+  /** Seconds. */
+  attack: number;
+  /** Seconds. */
+  release: number;
+  /** dB. */
+  makeup: number;
+}
+
+/** Master limiter (mixer FX). */
+export interface LimiterFx {
+  kind: 'limiter';
+  /** dB. */
+  ceiling: number;
+  /** Seconds. */
+  release: number;
+}
+
+/** Effects usable on mixer tracks, busses and the master. */
+export type MixerFxConfig = FxConfig | CompressorFx | LimiterFx;
+
+export interface TrackConfig {
+  gain?: number;
+  pan?: number;
+  mute?: boolean;
+  solo?: boolean;
+  fx?: MixerFxConfig[];
+  /** Send level per bus id. */
+  sends?: Record<string, number>;
+}
+
+export interface BusConfig {
+  gain?: number;
+  fx?: MixerFxConfig[];
+}
+
+/** Mixer setup (tracks are named after voices). */
+export interface MixerConfig {
+  tracks?: Record<string, TrackConfig>;
+  busses?: Record<string, BusConfig>;
+  master?: BusConfig;
+}
+
 // ------------------------------------------------------ external params
 
 export type ParamMap = 'linear' | { from: [number, number]; to: [number, number] };

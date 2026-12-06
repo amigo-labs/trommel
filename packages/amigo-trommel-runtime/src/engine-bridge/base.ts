@@ -1,5 +1,5 @@
-import type { AudioEngine, AudioEngineConfig, EngineMeter, TrackSettings } from '../types/engine.js';
-import type { InstanceId, ParamValue, Voice, VoiceDefinition, VoiceTriggerParams } from '../types/voice.js';
+import type { AudioEngine, AudioEngineConfig, EngineMeter, Interpolation, TrackSettings } from '../types/engine.js';
+import type { InstanceId, MixerConfig, ParamValue, Voice, VoiceDefinition, VoiceTriggerParams } from '../types/voice.js';
 import { bindVoice, isVoice } from '../voice/define-voice.js';
 import { serializeVoiceDefinition } from '../voice/serialize.js';
 
@@ -41,6 +41,9 @@ export abstract class BaseAudioEngine implements AudioEngine {
   abstract setInstanceParam(instanceId: InstanceId, name: string, value: ParamValue): void;
   abstract setTrack(trackId: string, settings: TrackSettings): void;
   abstract setMasterGain(gain: number): void;
+  abstract applyMixer(config: MixerConfig): Promise<void>;
+  abstract setTempo(bpm: number): void;
+  abstract setInterpolation(quality: Interpolation): void;
   abstract close(): Promise<void>;
 }
 

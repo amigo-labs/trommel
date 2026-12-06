@@ -20,7 +20,10 @@ export type MainToWorklet =
   | { type: 'stop_all' }
   | { type: 'set_param'; instanceId: number; name: string; value: ParamValue }
   | { type: 'set_track'; trackId: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean }
-  | { type: 'set_master_gain'; gain: number };
+  | { type: 'set_master_gain'; gain: number }
+  | { type: 'apply_mixer'; requestId: number; config: string }
+  | { type: 'set_tempo'; bpm: number }
+  | { type: 'set_interpolation'; quality: string };
 
 export type WorkletToMain =
   | { type: 'ready' }
@@ -45,6 +48,9 @@ export interface WasmEngineLike {
   set_track_mute(trackId: string, mute: boolean): void;
   set_track_solo(trackId: string, solo: boolean): void;
   set_master_gain(gain: number): void;
+  apply_mixer_json(json: string): void;
+  set_tempo(bpm: number): void;
+  set_interpolation(quality: string): void;
   process_planar(left: Float32Array, right: Float32Array): void;
   current_frame(): number;
   active_instances(): number;

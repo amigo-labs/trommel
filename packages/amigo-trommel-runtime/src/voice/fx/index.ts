@@ -1,6 +1,8 @@
 import type {
   BitcrusherFx,
   ChorusFx,
+  CompressorFx,
+  LimiterFx,
   DelayFx,
   DelayTime,
   DistortionFx,
@@ -117,6 +119,47 @@ export interface Eq3Options {
   lowFreq?: number;
   /** Hz, default 4000. */
   highFreq?: number;
+}
+
+export interface CompressorOptions {
+  /** dB, default -18. */
+  threshold?: number;
+  /** Default 4. */
+  ratio?: number;
+  /** Seconds, default 0.01. */
+  attack?: number;
+  /** Seconds, default 0.1. */
+  release?: number;
+  /** dB, default 0. */
+  makeup?: number;
+}
+
+/** Bus compressor (mixer FX, not part of voices). */
+export function compressor(options: CompressorOptions = {}): CompressorFx {
+  return {
+    kind: 'compressor',
+    threshold: checkRange('compressor.threshold', options.threshold ?? -18, -80, 0),
+    ratio: checkRange('compressor.ratio', options.ratio ?? 4, 1, 100),
+    attack: checkRange('compressor.attack', options.attack ?? 0.01, 0, 1),
+    release: checkRange('compressor.release', options.release ?? 0.1, 0.001, 5),
+    makeup: checkRange('compressor.makeup', options.makeup ?? 0, -24, 24),
+  };
+}
+
+export interface LimiterOptions {
+  /** dB, default -0.3. */
+  ceiling?: number;
+  /** Seconds, default 0.05. */
+  release?: number;
+}
+
+/** Master limiter (mixer FX). */
+export function limiter(options: LimiterOptions = {}): LimiterFx {
+  return {
+    kind: 'limiter',
+    ceiling: checkRange('limiter.ceiling', options.ceiling ?? -0.3, -24, 0),
+    release: checkRange('limiter.release', options.release ?? 0.05, 0.001, 5),
+  };
 }
 
 export function eq3(options: Eq3Options): Eq3Fx {
