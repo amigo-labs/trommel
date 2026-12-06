@@ -9,6 +9,8 @@ import type {
   FilterConfig,
   FxSlot,
   LfoSlot,
+  MixerConfig,
+  MixerFxConfig,
   ModulationSlot,
   SampleSource,
   VoiceDefinition,
@@ -88,10 +90,13 @@ const FX_DEFAULTS: Record<string, Record<string, unknown>> = {
   chorus: {},
   bitcrusher: { mix: 1 },
   eq3: { lowFreq: 250, highFreq: 4000 },
+  compressor: { threshold: -18, ratio: 4, attack: 0.01, release: 0.1, makeup: 0 },
+  limiter: { ceiling: -0.3, release: 0.05 },
 };
 
-function fxCall(slot: FxSlot, indent: string, imports: Set<string>): string {
-  const { bypass, ...fx } = slot;
+/** Builder call for a voice or mixer FX (`reverb({ mix: 1 })`). */
+export function fxCall(slot: FxSlot | MixerFxConfig, indent: string, imports: Set<string>): string {
+  const { bypass, ...fx } = slot as FxSlot;
   const builder = call(fx.kind, withoutDefaults(fx as Record<string, unknown>, FX_DEFAULTS[fx.kind] ?? {}, ['kind']), indent, imports);
   return bypass ? `{ ...${builder}, bypass: true }` : builder;
 }
@@ -197,4 +202,57 @@ export function updateVoiceSource(src: string, id: string, def: VoiceDefinition)
   if (close < 0) throw new VoiceRewriteError(`unbalanced defineVoice(…) call for "${id}"`);
   const { code, imports } = voiceArgument(def);
   return ensureImports(src.slice(0, open) + code + src.slice(close), imports);
+}
+
+/** TS literal of a mixer config, FX as builder calls. */
+export function mixerLiteral(mixer: MixerConfig, imports: Set<string>, indent = '  '): string {
+  const fxList = (fx: MixerFxConfig[] | undefined, ind: string) =>
+    fx === undefined ? undefined : `[${fx.map((f) => fxCall(f, ind, imports)).join(', ')}]`;
+  const block = (entries: [string, string | undefined][], ind: string) => {
+    const parts = entries.filter(([, v]) => v !== undefined).map(([k, v]) => `${IDENT_RE.test(k) ? k : str(k)}: ${v}`);
+    if (parts.length === 0) return '{}';
+    const flat = `{ ${parts.join(', ')} }`;
+    return flat.length <= 80 ? flat : `{\n${parts.map((p) => `${ind}  ${p}`).join(',\n')},\n${ind}}`;
+  };
+  const opt = (v: unknown) => (v === undefined ? undefined : literal(v));
+  const i2 = `${indent}  `;
+  const i3 = `${i2}  `;
+  const tracks = mixer.tracks
+    ? block(
+        Object.entries(mixer.tracks).map(([id, t]) => [
+          id,
+          block(
+            [
+              ['gain', opt(t.gain)],
+              ['pan', opt(t.pan)],
+              ['mute', opt(t.mute)],
+              ['solo', opt(t.solo)],
+              ['fx', fxList(t.fx, i3)],
+              ['sends', opt(t.sends)],
+            ],
+            i3,
+          ),
+        ]),
+        i2,
+      )
+    : undefined;
+  const bus = (b: { gain?: number; fx?: MixerFxConfig[] }, ind: string) =>
+    block(
+      [
+        ['gain', opt(b.gain)],
+        ['fx', fxList(b.fx, ind)],
+      ],
+      ind,
+    );
+  const busses = mixer.busses
+    ? block(Object.entries(mixer.busses).map(([id, b]) => [id, bus(b, i3)]), i2)
+    : undefined;
+  return block(
+    [
+      ['tracks', tracks],
+      ['busses', busses],
+      ['master', mixer.master ? bus(mixer.master, i2) : undefined],
+    ],
+    indent,
+  );
 }
