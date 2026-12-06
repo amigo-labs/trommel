@@ -4,6 +4,7 @@ members = ["crates/amigo-audio-core"]
 
 [workspace.package]
 publish = false
+license = "AGPL-3.0-or-later"
 edition = "2024"
 repository = "https://github.com/amigo-labs/trommel"
 version = "0.1.0"

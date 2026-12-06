@@ -1,6 +1,7 @@
 {
   "name": "@amigo/trommel",
   "version": "0.1.0",
+  "license": "AGPL-3.0-or-later",
   "description": "amigo-trommel runtime: voice definitions, pattern evaluation and the audio engine bridge",
   "type": "module",
   "sideEffects": [

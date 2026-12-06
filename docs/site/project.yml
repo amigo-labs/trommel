@@ -32,7 +32,7 @@ about:
     Es ist kein Synthesizer von Grund auf, keine DAW und kein Tracker. Die Spezifikation steht; die
     Umsetzung beginnt, sobald Pincel die Version 1.0 erreicht hat.
 platforms: [web, windows, macos, linux]
-license: TBD
+license: AGPL-3.0-or-later
 
 features:
   - title: { en: Sample-based voices, de: Sample-basierte Voices }
