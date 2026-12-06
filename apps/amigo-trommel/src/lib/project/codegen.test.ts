@@ -2,7 +2,7 @@ import { transformSync } from '@swc/core';
 import * as runtime from '@amigo/trommel';
 import type { VoiceDefinition } from '@amigo/trommel';
 import { describe, expect, it } from 'vitest';
-import { ensureImports, literal, updateVoiceSource, voiceFile, VoiceRewriteError } from './codegen.js';
+import { ensureImports, literal, updateVoiceSource, voiceFile, VoiceRewriteError } from '@amigo/trommel';
 import { MemoryProjectFs } from './fs.js';
 import { ModuleLoader } from './modules.js';
 import { SWC_OPTIONS, type Transpile } from './transpile.js';

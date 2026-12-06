@@ -7560,9 +7560,392 @@ var NativeAudioEngine = class extends BaseAudioEngine {
 		this.#bridge.stopAll();
 	}
 };
+// src/codegen/voice.ts
+var RUNTIME = "@amigo/trommel";
+var IDENT_RE = /^[A-Za-z_$][\w$]*$/;
+function str(s) {
+	return `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n")}'`;
+}
+function num(n) {
+	return Object.is(n, -0) ? "0" : String(n);
+}
+/** Prints plain data as a TS literal (single quotes, unquoted keys). */
+function literal(value, indent = "") {
+	if (typeof value === "string") return str(value);
+	if (typeof value === "number") return num(value);
+	if (typeof value === "boolean") return String(value);
+	if (value === null || value === void 0) return "undefined";
+	if (Array.isArray(value)) {
+		const items = value.map((v) => literal(v, indent));
+		const flat = `[${items.join(", ")}]`;
+		return flat.length <= 80 && !flat.includes("\n") ? flat : `[\n${items.map((i) => `${indent}  ${i}`).join(",\n")},\n${indent}]`;
+	}
+	const entries = Object.entries(value).filter(([, v]) => v !== void 0);
+	if (entries.length === 0) return "{}";
+	const parts = entries.map(([k, v]) => `${IDENT_RE.test(k) ? k : str(k)}: ${literal(v, `${indent}  `)}`);
+	const flat = `{ ${parts.join(", ")} }`;
+	return flat.length <= 80 && !flat.includes("\n") ? flat : `{\n${parts.map((p) => `${indent}  ${p}`).join(",\n")},\n${indent}}`;
+}
+/** Drops keys whose value equals the builder default. */
+function withoutDefaults(value, defaults, drop = []) {
+	const out = {};
+	for (const [k, v] of Object.entries(value)) {
+		if (drop.includes(k)) continue;
+		if (k in defaults && defaults[k] === v) continue;
+		out[k] = v;
+	}
+	return out;
+}
+function call(name, args, indent, imports) {
+	imports.add(name);
+	const body = literal(args, indent);
+	return body === "{}" ? `${name}()` : `${name}(${body})`;
+}
+function sourceCall(s, indent, imports) {
+	return call("sample", withoutDefaults(s, {
+		rootNote: "C4",
+		loop: false,
+		startOffset: 0,
+		reverse: false,
+		detune: 0
+	}, ["kind"]), indent, imports);
+}
+function modulationCall(m, indent, imports) {
+	if (m.kind === "envelope") return call("envelope", withoutDefaults(m, {
+		amount: 1,
+		curve: "exp"
+	}, ["kind"]), indent, imports);
+	return call("lfo", withoutDefaults(m, {
+		phase: 0,
+		sync: "free"
+	}, ["kind"]), indent, imports);
+}
+function filterCall(f, indent, imports) {
+	return call("filter", withoutDefaults(f, {
+		cutoff: 2e4,
+		resonance: 0,
+		drive: 0
+	}), indent, imports);
+}
+var FX_DEFAULTS = {
+	distortion: {
+		type: "soft",
+		mix: 1
+	},
+	delay: { pingPong: false },
+	reverb: {
+		type: "plate",
+		size: .5,
+		decay: 1.5,
+		mix: .3
+	},
+	chorus: {},
+	bitcrusher: { mix: 1 },
+	eq3: {
+		lowFreq: 250,
+		highFreq: 4e3
+	},
+	compressor: {
+		threshold: -18,
+		ratio: 4,
+		attack: .01,
+		release: .1,
+		makeup: 0
+	},
+	limiter: {
+		ceiling: -.3,
+		release: .05
+	}
+};
+/** Builder call for a voice or mixer FX (`reverb({ mix: 1 })`). */
+function fxCall(slot, indent, imports) {
+	const { bypass, ...fx } = slot;
+	const builder = call(fx.kind, withoutDefaults(fx, FX_DEFAULTS[fx.kind] ?? {}, ["kind"]), indent, imports);
+	return bypass ? `{ ...${builder}, bypass: true }` : builder;
+}
+function list(items, indent) {
+	const flat = `[${items.join(", ")}]`;
+	if (flat.length <= 80) return flat;
+	return `[\n${items.map((i) => `${indent}  ${i}`).join(",\n")},\n${indent}]`;
+}
+/** Source of the `defineVoice` argument (an object literal). */
+function voiceArgument(def) {
+	const imports = /* @__PURE__ */ new Set(["defineVoice"]);
+	const i1 = "  ";
+	const i2 = "    ";
+	const lines = [`${i1}source: ${sourceCall(def.source, i1, imports)}`];
+	if (def.modulation?.length) lines.push(`${i1}modulation: ${list(def.modulation.map((m) => modulationCall(m, i2, imports)), i1)}`);
+	if (def.filter) lines.push(`${i1}filter: ${filterCall(def.filter, i1, imports)}`);
+	if (def.fx?.length) lines.push(`${i1}fx: ${list(def.fx.map((f) => fxCall(f, i2, imports)), i1)}`);
+	if (def.externalParams?.length) lines.push(`${i1}externalParams: ${literal(def.externalParams, i1)}`);
+	if (def.paramBindings && Object.keys(def.paramBindings).length) lines.push(`${i1}paramBindings: ${literal(def.paramBindings, i1)}`);
+	const poly = def.polyphony;
+	if (poly && poly !== "mono") lines.push(`${i1}polyphony: ${literal(poly.stealing === "oldest" ? { poly: poly.poly } : poly, i1)}`);
+	return {
+		code: `{\n${lines.join(",\n")},\n}`,
+		imports
+	};
+}
+/** A complete new voice file. */
+function voiceFile(id, def) {
+	const { code, imports } = voiceArgument(def);
+	return `import { ${[...imports].sort().join(", ")} } from '${RUNTIME}';\n\nexport const ${id} = defineVoice(${code});\n`;
+}
+/** Index of the `)` matching the `(` before `start`, skipping strings and comments. */
+function matchingParen(src, start) {
+	let depth = 1;
+	for (let i = start; i < src.length; i++) {
+		const c = src[i];
+		const next = src[i + 1];
+		if (c === "/" && next === "/") {
+			i = src.indexOf("\n", i);
+			if (i < 0) return -1;
+		} else if (c === "/" && next === "*") {
+			i = src.indexOf("*/", i + 2) + 1;
+			if (i <= 0) return -1;
+		} else if (c === "\"" || c === "'" || c === "`") {
+			for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+		} else if (c === "(" || c === "[" || c === "{") depth++;
+		else if (c === ")" || c === "]" || c === "}") {
+			depth--;
+			if (depth === 0) return c === ")" ? i : -1;
+		}
+	}
+	return -1;
+}
+var VoiceRewriteError = class extends Error {};
+/** Merges builder names into the `@amigo/trommel` import (or adds one). */
+function ensureImports(src, names) {
+	const m = /import\s*\{([^}]*)\}\s*from\s*(['"])@amigo\/trommel\2\s*;?/.exec(src);
+	if (!m) return `import { ${[...names].sort().join(", ")} } from '${RUNTIME}';\n` + (src.startsWith("\n") ? "" : "\n") + src;
+	const existing = (m[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+	const locals = new Set(existing.map((e) => e.split(/\s+as\s+/).at(-1)?.trim()));
+	const replacement = `import { ${[...existing, ...[...names].filter((n) => !locals.has(n))].sort((a, b) => a.localeCompare(b)).join(", ")} } from '${RUNTIME}';`;
+	return src.slice(0, m.index) + replacement + src.slice(m.index + m[0].length);
+}
+/**
+* Replaces the argument of `export const <id> = defineVoice(...)` with the
+* given definition and updates the runtime import.
+*/
+function updateVoiceSource(src, id, def) {
+	const m = new RegExp(`export\\s+const\\s+${id}\\b[^=]*=\\s*defineVoice\\s*(?:<[^>]*>)?\\s*\\(`).exec(src);
+	if (!m) throw new VoiceRewriteError(`"export const ${id} = defineVoice(…)" not found — edit this file by hand`);
+	const open = m.index + m[0].length;
+	const close = matchingParen(src, open);
+	if (close < 0) throw new VoiceRewriteError(`unbalanced defineVoice(…) call for "${id}"`);
+	const { code, imports } = voiceArgument(def);
+	return ensureImports(src.slice(0, open) + code + src.slice(close), imports);
+}
+/** TS literal of a mixer config, FX as builder calls. */
+function mixerLiteral(mixer, imports, indent = "  ") {
+	const fxList = (fx, ind) => fx === void 0 ? void 0 : `[${fx.map((f) => fxCall(f, ind, imports)).join(", ")}]`;
+	const block = (entries, ind) => {
+		const parts = entries.filter(([, v]) => v !== void 0).map(([k, v]) => `${IDENT_RE.test(k) ? k : str(k)}: ${v}`);
+		if (parts.length === 0) return "{}";
+		const flat = `{ ${parts.join(", ")} }`;
+		return flat.length <= 80 ? flat : `{\n${parts.map((p) => `${ind}  ${p}`).join(",\n")},\n${ind}}`;
+	};
+	const opt = (v) => v === void 0 ? void 0 : literal(v);
+	const i2 = `${indent}  `;
+	const i3 = `${i2}  `;
+	const tracks = mixer.tracks ? block(Object.entries(mixer.tracks).map(([id, t]) => [id, block([
+		["gain", opt(t.gain)],
+		["pan", opt(t.pan)],
+		["mute", opt(t.mute)],
+		["solo", opt(t.solo)],
+		["fx", fxList(t.fx, i3)],
+		["sends", opt(t.sends)]
+	], i3)]), i2) : void 0;
+	const bus = (b, ind) => block([["gain", opt(b.gain)], ["fx", fxList(b.fx, ind)]], ind);
+	const busses = mixer.busses ? block(Object.entries(mixer.busses).map(([id, b]) => [id, bus(b, i3)]), i2) : void 0;
+	return block([
+		["tracks", tracks],
+		["busses", busses],
+		["master", mixer.master ? bus(mixer.master, i2) : void 0]
+	], indent);
+}
+// src/codegen/pattern.ts
+var PatternSourceError = class extends Error {};
+var OPEN = "([{";
+var CLOSE = ")]}";
+/** Index of the bracket closing the one at `open`, skipping strings/comments. */
+function matchBracket(src, open) {
+	const stack = [];
+	for (let i = open; i < src.length; i++) {
+		const c = src[i] ?? "";
+		const next = src[i + 1];
+		if (c === "/" && next === "/") {
+			i = src.indexOf("\n", i);
+			if (i < 0) return -1;
+		} else if (c === "/" && next === "*") {
+			i = src.indexOf("*/", i + 2) + 1;
+			if (i <= 0) return -1;
+		} else if (c === "\"" || c === "'" || c === "`") {
+			for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+		} else if (OPEN.includes(c)) stack.push(CLOSE[OPEN.indexOf(c)] ?? "");
+		else if (CLOSE.includes(c)) {
+			if (stack.pop() !== c) return -1;
+			if (stack.length === 0) return i;
+		}
+	}
+	return -1;
+}
+/** Splits the inside of a call `(open, close)` into top-level arguments. */
+function splitArgs(src, open, close) {
+	const args = [];
+	let start = open + 1;
+	for (let i = open + 1; i < close; i++) {
+		const c = src[i] ?? "";
+		if (OPEN.includes(c) || c === "\"" || c === "'" || c === "`" || c === "/" && (src[i + 1] === "/" || src[i + 1] === "*")) {
+			if (OPEN.includes(c)) i = matchBracket(src, i);
+			else if (c === "/") i = src[i + 1] === "/" ? src.indexOf("\n", i) : src.indexOf("*/", i + 2) + 1;
+			else for (i++; i < close && src[i] !== c; i++) if (src[i] === "\\") i++;
+			if (i < 0) throw new PatternSourceError("unbalanced brackets");
+		} else if (c === ",") {
+			args.push({
+				start,
+				end: i
+			});
+			start = i + 1;
+		}
+	}
+	if (src.slice(start, close).trim()) args.push({
+		start,
+		end: close
+	});
+	return args;
+}
+/** The `stack(...)` of the default export, if any. */
+function findStack(src) {
+	const def = src.search(/export\s+default\b/);
+	if (def < 0) return void 0;
+	const m = /\bstack\s*\(/.exec(src.slice(def));
+	if (!m) return void 0;
+	const open = def + m.index + m[0].length - 1;
+	const close = matchBracket(src, open);
+	if (close < 0) throw new PatternSourceError("unbalanced stack(...)");
+	return {
+		open,
+		close,
+		tracks: splitArgs(src, open, close).map(({ start, end }) => {
+			const raw = src.slice(start, end);
+			const lead = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/.exec(raw)?.[0].length ?? 0;
+			const code = raw.slice(lead).replace(/(?:\s|\/\/[^\n]*$|\/\*[\s\S]*?\*\/)*$/, "");
+			return {
+				start: start + lead,
+				end: start + lead + code.length,
+				code
+			};
+		})
+	};
+}
+function rebuildStack(src, info, codes) {
+	const lineStart = src.lastIndexOf("\n", info.open) + 1;
+	const indent = /^\s*/.exec(src.slice(lineStart))?.[0] ?? "";
+	const inner = codes.length ? `\n${codes.map((c) => `${indent}  ${c}`).join(",\n")},\n${indent}` : "";
+	return src.slice(0, info.open + 1) + inner + src.slice(info.close);
+}
+function requireStack(src) {
+	const info = findStack(src);
+	if (!info) throw new PatternSourceError("no stack(...) in the default export");
+	return info;
+}
+function replaceTrack(src, index, code) {
+	const t = requireStack(src).tracks[index];
+	if (!t) throw new PatternSourceError(`no track ${index}`);
+	return src.slice(0, t.start) + code + src.slice(t.end);
+}
+function addTrack(src, code) {
+	const info = requireStack(src);
+	return rebuildStack(src, info, [...info.tracks.map((t) => t.code), code]);
+}
+function removeTrack(src, index) {
+	const info = requireStack(src);
+	return rebuildStack(src, info, info.tracks.filter((_, i) => i !== index).map((t) => t.code));
+}
+function moveTrack(src, from, to) {
+	const info = requireStack(src);
+	const codes = info.tracks.map((t) => t.code);
+	const [item] = codes.splice(from, 1);
+	if (item === void 0) return src;
+	codes.splice(Math.max(0, Math.min(codes.length, to)), 0, item);
+	return rebuildStack(src, info, codes);
+}
+/** `{ ... }` argument of `definePattern(...)`, converting a bare export first. */
+function definePatternArg(src) {
+	let m = /definePattern\s*\(\s*\{/.exec(src);
+	if (!m) {
+		const d = /export\s+default\s+/.exec(src);
+		if (!d) throw new PatternSourceError("no default export");
+		const exprStart = d.index + d[0].length;
+		const open = src.indexOf("(", exprStart);
+		const close = open < 0 ? -1 : matchBracket(src, open);
+		if (close < 0) throw new PatternSourceError("cannot find the exported pattern");
+		let end = close + 1;
+		while (src[end] === "." || /[\w$]/.test(src[end] ?? "")) {
+			const paren = src.indexOf("(", end);
+			end = matchBracket(src, paren) + 1;
+		}
+		const expr = src.slice(exprStart, end);
+		src = ensureImports(`${src.slice(0, exprStart)}definePattern({\n  pattern: ${expr},\n})${src.slice(end)}`, ["definePattern"]);
+		m = /definePattern\s*\(\s*\{/.exec(src);
+		if (!m) throw new PatternSourceError("conversion failed");
+	}
+	const open = m.index + m[0].length - 1;
+	return {
+		src,
+		open,
+		close: matchBracket(src, open)
+	};
+}
+/** Sets (or with `undefined` removes) a property of the definePattern argument. */
+function setPatternProperty(source, key, valueCode) {
+	const { src, open, close } = definePatternArg(source);
+	const args = splitArgs(src, open, close);
+	const prop = args.find(({ start, end }) => new RegExp(`^\\s*${key}\\s*:`).test(src.slice(start, end)));
+	if (prop) {
+		if (valueCode === void 0) {
+			const after = src[prop.end] === "," ? prop.end + 1 : prop.end;
+			return src.slice(0, prop.start) + src.slice(after);
+		}
+		const raw = src.slice(prop.start, prop.end);
+		const lead = raw.length - raw.trimStart().length;
+		return `${src.slice(0, prop.start)}${raw.slice(0, lead)}${key}: ${valueCode}${src.slice(prop.end)}`;
+	}
+	if (valueCode === void 0) return src;
+	const last = args.at(-1);
+	if (!last) return `${src.slice(0, open + 1)}\n  ${key}: ${valueCode},\n${src.slice(close)}`;
+	const comma = src.slice(last.end, close).indexOf(",");
+	if (comma >= 0) {
+		const pos = last.end + comma + 1;
+		return `${src.slice(0, pos)}\n  ${key}: ${valueCode},${src.slice(pos)}`;
+	}
+	return `${src.slice(0, last.end)},\n  ${key}: ${valueCode}${src.slice(last.end)}`;
+}
+function setPatternNumber(src, key, value) {
+	return setPatternProperty(src, key, value === void 0 ? void 0 : literal(value));
+}
+function setPatternMixer(src, mixer) {
+	if (!mixer) return setPatternProperty(src, "mixer", void 0);
+	const imports = /* @__PURE__ */ new Set();
+	return ensureImports(setPatternProperty(src, "mixer", mixerLiteral(mixer, imports)), imports);
+}
+/** Source of a new pattern file. */
+function newPatternSource(tracks, tempo = 120) {
+	return `import { stack, s } from '@strudel/core';
+import { definePattern } from '@amigo/trommel';
+
+export default definePattern({
+  pattern: stack(
+${tracks.map((t) => `    ${t},`).join("\n")}
+  ),
+  tempo: ${tempo},
+});
+`;
+}
 // src/core.ts
 /** `defineConfig` for `trommel.config.ts` (identity, typed). */
 function defineConfig(config) {
 	return config;
 }
-export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, envelope, eq3, filter, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, midiToNote, noteToMidi, patternDefinitionOf, patternToEventStream, queryEvents, resolveVoice, reverb, sample, serializeVoiceDefinition, dist_exports as strudelCore, strudelModules, voiceDefinitionOf, voicePool };
+export { AudioEngineError, DEFAULT_TEMPO, NativeAudioEngine, PatternPlayer, PatternSourceError, STRUDEL_ALIASES, VoiceDefinitionError, VoiceLoadError, VoiceRewriteError, addTrack, bitcrusher, chorus, compressor, cyclesPerSecond, defineConfig, definePattern, defineVoice, delay, deserializeVoiceDefinition, distortion, ensureImports, envelope, eq3, filter, findStack, fxCall, hapToTrigger, initStrudel, isStrudelPattern, isTrommelPattern, isVoice, lfo, limiter, literal, matchBracket, midiToNote, mixerLiteral, moveTrack, newPatternSource, noteToMidi, patternDefinitionOf, patternToEventStream, queryEvents, removeTrack, replaceTrack, resolveVoice, reverb, sample, serializeVoiceDefinition, setPatternMixer, setPatternNumber, setPatternProperty, dist_exports as strudelCore, strudelModules, updateVoiceSource, voiceArgument, voiceDefinitionOf, voiceFile, voicePool };

@@ -4,8 +4,8 @@
  * the `definePattern({...})` argument. Everything else stays untouched.
  */
 
-import type { MixerConfig } from '@amigo/trommel';
-import { ensureImports, literal, mixerLiteral } from '../project/codegen.js';
+import type { MixerConfig } from '../types/voice.js';
+import { ensureImports, literal, mixerLiteral } from './voice.js';
 
 export class PatternSourceError extends Error {}
 
