@@ -14,6 +14,8 @@
 
   let mode = $state<'voice' | 'pattern'>('voice');
   let agentDialog = $state(false);
+  // Desktop: offer to create `project.trommel` (never created unasked).
+  let markerMissing = $state(false);
 
   interface RecentProject { path: string; name: string; exists: boolean }
   let recent = $state.raw<RecentProject[]>([]);
@@ -24,6 +26,14 @@
     await patterns.flush();
     await openProjectReset();
     await app.openProject(fs);
+    markerMissing = fs instanceof TauriProjectFs && !fs.hasMarker;
+  }
+
+  async function createMarker() {
+    if (!(app.project instanceof TauriProjectFs)) return;
+    await app.project.createMarker();
+    markerMissing = false;
+    app.status = 'project.trommel angelegt – Doppelklick darauf öffnet das Projekt';
   }
 
   async function loadRecent() {
@@ -130,6 +140,9 @@
       {#if app.project}
         <span class="name" data-testid="project-name">{app.project.name}</span>
         <button onclick={() => app.reload()} disabled={app.busy}>Neu laden</button>
+        {#if markerMissing}
+          <button onclick={createMarker} title="Legt project.trommel an, damit ein Doppelklick das Projekt öffnet" data-testid="create-marker">Marker anlegen</button>
+        {/if}
       {/if}
       <button onclick={openFolder} disabled={!canOpenFolder} title={canOpenFolder ? '' : 'Benötigt File System Access API (Chromium)'}>
         Projekt öffnen

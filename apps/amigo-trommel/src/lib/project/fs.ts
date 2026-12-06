@@ -194,6 +194,11 @@ export class BrowserProjectFs implements ProjectFs {
 
 type Invoke = <T>(cmd: string, args?: unknown, options?: { headers: Record<string, string> }) => Promise<T>;
 
+interface Opened {
+  name: string;
+  hasMarker: boolean;
+}
+
 /** Whether the editor runs inside the Tauri desktop shell. */
 export function isTauri(): boolean {
   return typeof (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ === 'object';
@@ -206,27 +211,35 @@ export class TauriProjectFs implements ProjectFs {
   private constructor(
     readonly name: string,
     private readonly invoke: Invoke,
+    /** Whether `project.trommel` exists. */
+    public hasMarker = true,
   ) {}
+
+  /** Creates `project.trommel` (only on the user's request). */
+  async createMarker(): Promise<void> {
+    await this.invoke<boolean>('project_create_marker');
+    this.hasMarker = true;
+  }
 
   /** Shows the native folder picker; `undefined` when cancelled. */
   static async pick(): Promise<TauriProjectFs | undefined> {
     const { invoke } = await import('@tauri-apps/api/core');
-    const opened = await invoke<{ name: string } | null>('open_project');
-    return opened ? new TauriProjectFs(opened.name, invoke as Invoke) : undefined;
+    const opened = await invoke<Opened | null>('open_project');
+    return opened ? new TauriProjectFs(opened.name, invoke as Invoke, opened.hasMarker) : undefined;
   }
 
   /** The project the shell already opened (command line, menu, second start). */
   static async current(): Promise<TauriProjectFs | undefined> {
     const { invoke } = await import('@tauri-apps/api/core');
-    const opened = await invoke<{ name: string } | null>('project_current');
-    return opened ? new TauriProjectFs(opened.name, invoke as Invoke) : undefined;
+    const opened = await invoke<Opened | null>('project_current');
+    return opened ? new TauriProjectFs(opened.name, invoke as Invoke, opened.hasMarker) : undefined;
   }
 
   /** Opens a folder from the recent list. */
   static async openRecent(path: string): Promise<TauriProjectFs> {
     const { invoke } = await import('@tauri-apps/api/core');
-    const opened = await invoke<{ name: string }>('open_recent', { path });
-    return new TauriProjectFs(opened.name, invoke as Invoke);
+    const opened = await invoke<Opened>('open_recent', { path });
+    return new TauriProjectFs(opened.name, invoke as Invoke, opened.hasMarker);
   }
 
   list(dir: string): Promise<FsEntry[]> {

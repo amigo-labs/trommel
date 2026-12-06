@@ -33,7 +33,18 @@
       "icons/icon.ico"
     ],
     "createUpdaterArtifacts": true,
-    "targets": "all"
+    "targets": "all",
+    "fileAssociations": [
+      {
+        "ext": [
+          "trommel"
+        ],
+        "name": "amigo-trommel Project",
+        "description": "amigo-trommel project marker",
+        "role": "Editor",
+        "mimeType": "application/x-amigo-trommel"
+      }
+    ]
   },
   "plugins": {
     "updater": {
