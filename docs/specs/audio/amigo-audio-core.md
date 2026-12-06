@@ -537,7 +537,7 @@ Trigger-Parameter sind flach: `{ "pitch": 2, "velocity": 0.8, "pan": 0, "punch":
 | 11. LFO | ✅ |
 | 12. Erweiterte Effekte (Chorus, Bitcrusher, EQ3, Compressor, Limiter) | ✅ |
 | 13. Send-Routing im Mixer | ✅ |
-| 14. Audio-Analyse | offen (Phase 8) |
+| 14. Audio-Analyse | ✅ (siehe `audio-analysis.md`) |
 | 15. Determinismus-Test-Suite | ✅ (Kick, Pattern, volle DSP-Kette mit Sinc) |
 | 16. Performance-Benchmarks | offen (Phase 12) |
 | 17. Native-API für Engine | offen (Phase 11) |

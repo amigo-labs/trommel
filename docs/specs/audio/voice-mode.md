@@ -476,7 +476,7 @@ Diese Features sind in Phase 1 *nicht* enthalten:
 | 2. Waveform/Spektrogramm-View mit Selection | ✅ inkl. Zoom |
 | 3.–9. Envelopes, Filter, FX, Externalized Parameters, Polyphonie, LFO, erweiterte FX | ✅ |
 | 10. Labels und Marker | ✅ (freie Marker nur in der Session) |
-| 11. Slice-Tools | offen (braucht Audio-Analyse, Phase 8) |
+| 11. Slice-Tools | ✅ (an Beats, an Onsets, Auswahl) |
 | 12. MIDI-Integration | offen (Phase 10) |
 
 ## Implementierungs-Reihenfolge

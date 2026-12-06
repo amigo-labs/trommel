@@ -1,9 +1,9 @@
 ---
 title: amigo-trommel — Audio-Analyse
-status: draft
+status: implementing
 phase: 1
 parent: amigo-trommel.md
-last_updated: 2026-05-12
+last_updated: 2026-12-06
 ---
 
 # Audio-Analyse
@@ -280,6 +280,27 @@ Phase 1 endet hier mit klassischer DSP. Phase 2 erweitert um ML-basierte Funktio
 - **Source-Separation** (optional, später)
 
 Phase 2 wird in einer separaten Spec dokumentiert.
+
+## Implementierungs-Annahmen (dokumentiert während der Implementation)
+
+- **Parameter:** Onsets: Hop ≈ 5,8 ms, FFT = 4 × Hop, log-komprimierter Spectral Flux, Threshold = lokaler Median (±50 ms) + Standardabweichung, Mindestabstand 30 ms (der stärkere Peak gewinnt). Beats: Hop ≈ 11,6 ms, Autokorrelation 60–200 BPM mit leichter Bevorzugung von 120 BPM (gegen Halbe/Doppelte), parabolische Interpolation, DP-Beat-Tracking nach Ellis (2007).
+- **Konfidenz** kombiniert, wie deutlich der Autokorrelations-Peak heraussticht, mit seiner Höhe relativ zur Signalenergie. Downbeats werden nur bei Konfidenz ≥ 0,5 und mindestens 8 Beats geliefert, wenn eine der vier Phasen 20 % stärker ist als der Rest; sonst bleibt die Liste leer.
+- **Stille:** RMS in 10-ms-Fenstern unter −60 dBFS; interne Stille ab 100 ms.
+- **Loop-Punkte:** Start = erster steigender Nulldurchgang nach der führenden Stille. Kandidaten-Enden sind steigende Nulldurchgänge (40 Positionen in der zweiten Sample-Hälfte, das Inhaltsende und – mit BPM – ganze Beats). Qualität = Pegel/Steigung an der Naht (+ Kosinus-Ähnlichkeit der Spektren, 2048er-Fenster, wenn das Sample lang genug ist); beat-ausgerichtete Kandidaten erhalten +0,1. Maximal 5 Vorschläge.
+- `analyze_all` führt alle vier Analysen aus und nutzt die erkannte BPM für Loop-Vorschläge, wenn die Konfidenz ≥ 0,5 ist.
+- **Slicing** schreibt die Teilstücke als 16-Bit-WAV neben das Original (`<voice>-slice-01.wav`) und legt pro Slice eine Voice `<voice>Slice1…` an.
+- **Marker-Editing:** Auto-Marker (Beats, Onsets, Stille, Loop-Vorschläge) werden angezeigt; Loop-Vorschläge, Auto-Trim und eine manuelle BPM-Korrektur werden übernommen bzw. wirken sofort. Verschiebbare, persistente User-Marker sind noch offen: Die Spec lässt offen, ob sie in einer `.trommel-meta`-Datei oder im Voice-TS-File liegen (siehe Rückfrage im PR). Die BPM-Korrektur gilt bis dahin nur für die Session.
+- **Web Worker:** Die Analyse läuft im Editor in einem Worker (`@amigo/trommel/analysis-worker`, `AnalysisClient`), der das kompilierte WASM-Modul vom Main-Thread erhält.
+- **Performance:** 30 s Audio (44,1 kHz) werden im Release-Build in ca. 0,1 s komplett analysiert (`cargo test --release --test analysis -- --ignored`).
+
+## Implementierungsstand
+
+| Schritt | Stand |
+|---|---|
+| 1.–8. Decoding, Flux, Onsets, BPM, Beat-Tracking, Stille, Loop-Punkte (inkl. spektral) | ✅ |
+| 9. Slice-Tools (Beats, Onsets mit Stärke-Schwelle, Auswahl) | ✅ |
+| 10. Web-Worker-Integration | ✅ |
+| 11. Marker-Editing-UI | teilweise (siehe oben) |
 
 ## Implementierungs-Reihenfolge
 

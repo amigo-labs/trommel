@@ -514,7 +514,7 @@ export class AudioEngineError extends Error {
 | 5.–8. WebAudioEngine, WASM im Worklet, Voice-Loading/-Trigger via MessagePort | ✅ (Node-Tests mit echtem WASM, Browser-Test folgt mit dem Editor) |
 | 9.–11. Strudel-Integration, `definePattern()`, Pattern-Eval → Voice-Trigger | ✅ |
 | 12. NativeAudioEngine (TS-Seite) | ✅; Rust-Seite (rquickjs) folgt mit Tauri |
-| 14. Audio-Analyse-API | teilweise (`decodeAudio`, `computeSpectrogram`, `filterResponse`); Beat/Onset/Loop/Silence folgen in Phase 8 |
+| 14. Audio-Analyse-API | ✅ (`analyzeAudio`, `analyzeBeats`, `analyzeOnsets`, `suggestLoopPoints`, `analyzeSilence`, `AnalysisClient` für Web Worker; Eingabe: kodierte Datei oder Mono-Samples) |
 | 16. Static-Pattern-Pre-Evaluation | ✅ (`patternToEventStream`) |
 | übrige Schritte | offen |
 
