@@ -113,7 +113,7 @@ impl SamplePlayer {
     /// `(left, right)` gains. Returns the number of frames rendered.
     pub fn process(&mut self, output: &mut [f32], gains: (f32, f32)) -> usize {
         let mut rendered = 0;
-        for out in output.chunks_exact_mut(2) {
+        for out in output.as_chunks_mut::<2>().0 {
             let Some((l, r)) = self.next_frame() else {
                 break;
             };

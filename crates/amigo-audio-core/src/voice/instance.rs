@@ -161,7 +161,7 @@ impl VoiceInstance {
     /// Adds the next `output.len() / 2` frames into an interleaved stereo
     /// buffer.
     pub fn render(&mut self, output: &mut [f32]) {
-        for out in output.chunks_exact_mut(2) {
+        for out in output.as_chunks_mut::<2>().0 {
             if self.state == InstanceState::Finished {
                 return;
             }

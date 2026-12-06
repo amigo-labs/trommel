@@ -121,10 +121,8 @@ impl Mixer {
             }
             let (pl, pr) = balance_gains(t.pan);
             let (gl, gr) = (t.gain * pl, t.gain * pr);
-            for (out, input) in output
-                .chunks_exact_mut(2)
-                .zip(t.buffer[..frames * crate::CHANNELS].chunks_exact(2))
-            {
+            let input = t.buffer[..frames * crate::CHANNELS].as_chunks::<2>().0;
+            for (out, input) in output.as_chunks_mut::<2>().0.iter_mut().zip(input) {
                 out[0] += input[0] * gl;
                 out[1] += input[1] * gr;
             }

@@ -195,7 +195,7 @@ impl WebAudioEngine {
         }
         let buf = &mut self.scratch[..frames * CHANNELS];
         self.inner.process(buf);
-        for (i, frame) in buf.chunks_exact(CHANNELS).enumerate() {
+        for (i, frame) in buf.as_chunks::<CHANNELS>().0.iter().enumerate() {
             left[i] = frame[0];
             right[i] = frame[1];
         }
