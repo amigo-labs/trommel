@@ -11,6 +11,7 @@ import {
   type TrackConfig,
 } from '@amigo/trommel';
 import { resumeAudio } from '../audio/engine.js';
+import { midi } from '../midi/midi-state.svelte.js';
 import { app } from '../project/app-state.svelte.js';
 import { walkFiles } from '../project/fs.js';
 import { ModuleLoader } from '../project/modules.js';
@@ -275,6 +276,7 @@ export class PatternState {
         unknown.add(s);
         this.unknownSounds = [...unknown];
       },
+      onEvent: (e, time) => midi.sendEvent(e, time, engine.currentTime),
     });
     this.#player.setVoicePool(this.#pool());
     await this.#player.play(this.def);
@@ -288,9 +290,30 @@ export class PatternState {
 
   stop(): void {
     this.#player?.stop();
+    midi.allNotesOff();
     this.playing = false;
     cancelAnimationFrame(this.#raf);
     this.cycle = 0;
+  }
+
+  /** Creates a pattern file from track code lines (e.g. a MIDI import). */
+  async createPatternFromTracks(name: string, tracks: string[], tempo: number): Promise<string | undefined> {
+    const fs = app.project;
+    if (!fs?.writable) {
+      this.error = 'Projekt ist schreibgeschützt';
+      return undefined;
+    }
+    const slug = name.trim().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'pattern';
+    let file = `${PATTERNS_DIR}/${slug}.ts`;
+    for (let n = 2; await fs.exists(file); n++) file = `${PATTERNS_DIR}/${slug}-${n}.ts`;
+    const src = newPatternSource(tracks.length ? tracks : ['s("~")'], tempo).replace(
+      "import { stack, s } from '@strudel/core';",
+      `import { stack, s${tracks.some((t) => t.startsWith('note(')) ? ', note' : ''} } from '@strudel/core';`,
+    );
+    await fs.writeText(file, src);
+    await this.scan();
+    await this.select(file);
+    return file;
   }
 
   async createPattern(name: string): Promise<void> {

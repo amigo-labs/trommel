@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '../project/app-state.svelte.js';
+  import { midi } from '../midi/midi-state.svelte.js';
 
   const toDb = (peak: number) => (peak > 0 ? 20 * Math.log10(peak) : -Infinity);
   const peak = $derived(Math.max(app.meter.peakLeft, app.meter.peakRight));
@@ -22,6 +23,21 @@
   {#each external as name (name)}
     <label>{name} <input class="num" value={String(app.testParams.external[name] ?? '')} onchange={(e) => setExternal(name, e.currentTarget.value)} /></label>
   {/each}
+  <button class:active={midi.enabled} onclick={() => midi.toggle()} title={midi.error || 'MIDI In/Out (Web MIDI)'} data-testid="midi-toggle">
+    MIDI: {midi.enabled ? '●' : '○'}
+  </button>
+  {#if midi.enabled}
+    <select bind:value={midi.inputMode} title="MIDI-In">
+      <option value="voice">In → Voice</option>
+      <option value="pads">In → Pads (GM)</option>
+    </select>
+    <select value={midi.outputId} onchange={(e) => midi.selectOutput(e.currentTarget.value)} title="MIDI-Out">
+      <option value="">Out: aus</option>
+      {#each midi.outputs as o (o.id)}<option value={o.id}>Out: {o.name}</option>{/each}
+    </select>
+    {#if midi.lastNote}<code>{midi.lastNote}</code>{/if}
+  {/if}
+  {#if midi.error}<span class="midi-error">{midi.error}</span>{/if}
   <div class="meter" title="Output-Level" data-testid="meter" data-peak={peak.toFixed(4)}>
     <div class="bar" style:width={meterWidth(app.meter.peakLeft)}></div>
     <div class="bar" style:width={meterWidth(app.meter.peakRight)}></div>
@@ -43,4 +59,6 @@
   label input[type='range'] { width: 70px; }
   .num { width: 56px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: inherit; }
   .status { margin-left: auto; color: var(--muted); }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; }
+  .midi-error { color: var(--danger); font-size: 12px; }
 </style>

@@ -2,12 +2,28 @@
   import { app } from '../project/app-state.svelte.js';
   import { patterns } from '../pattern/pattern-state.svelte.js';
   import { RESOLUTIONS } from '../pattern/grid.js';
+  import { patternToMidi, voicePool, writeMidiFile } from '@amigo/trommel';
   import CodeEditor from './CodeEditor.svelte';
+  import MidiImportDialog from './MidiImportDialog.svelte';
   import MixerPanel from './MixerPanel.svelte';
   import PatternPlot from './PatternPlot.svelte';
   import Section from './Section.svelte';
 
   let newVoice = $state('');
+  let importing = $state(false);
+  let exportCycles = $state(1);
+
+  function exportMidi() {
+    if (!patterns.def || !patterns.selected) return;
+    const pool = voicePool(Object.fromEntries(app.voices.map((v) => [v.id, v.definition])));
+    const bytes = writeMidiFile(patternToMidi(patterns.def, pool, { cycles: exportCycles }));
+    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'audio/midi' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${patterns.label(patterns.selected)}.mid`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const playStep = $derived(patterns.playing ? Math.floor((patterns.cycle % 1) * patterns.resolution) : -1);
   const SAVE = { saved: 'gespeichert', pending: 'speichert …', readonly: 'nur Vorschau (schreibgeschützt)', error: 'Fehler' };
 
@@ -20,6 +36,8 @@
     patterns.editStep(track, step, 'velocity');
   }
 </script>
+
+{#if importing}<MidiImportDialog onclose={() => (importing = false)} />{/if}
 
 <section class="editor">
   {#if patterns.selected}
@@ -46,6 +64,11 @@
         onchange={(e) => patterns.setOption('swing', Number(e.currentTarget.value) || undefined)} /></label>
       <label>Humanize <input class="num" type="number" min="0" max="10" step="1" value={patterns.def?.humanize ?? 0}
         onchange={(e) => patterns.setOption('humanize', Number(e.currentTarget.value) || undefined)} /> ms</label>
+      <div class="midi">
+        <button onclick={exportMidi} disabled={!patterns.def} title="Als .mid exportieren" data-testid="midi-export">MIDI-Export</button>
+        <input class="num" type="number" min="1" max="64" bind:value={exportCycles} title="Cycles (Takte)" />
+        <button onclick={() => (importing = true)} disabled={!app.project?.writable} data-testid="midi-import">MIDI-Import</button>
+      </div>
       <div class="views">
         <button class:active={!patterns.wholeCode} onclick={() => (patterns.wholeCode = false)}>Grid</button>
         <button class:active={patterns.wholeCode} onclick={() => (patterns.wholeCode = true)} data-testid="code-view">Code</button>
@@ -134,6 +157,8 @@
   .toolbar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
   .cycle { font-variant-numeric: tabular-nums; color: var(--accent-2); min-width: 64px; }
   .views { margin-left: auto; display: flex; gap: 4px; }
+  .midi { display: flex; gap: 4px; align-items: center; }
+  .midi .num { width: 44px; }
   .num, select, .text { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: inherit; }
   .num { width: 60px; }
   .grid { display: flex; flex-direction: column; gap: 6px; }
