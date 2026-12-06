@@ -25,6 +25,16 @@ jobs:
       - name: clippy (wasm32 + wasm bindings)
         run: cargo clippy -p amigo-audio-core --target wasm32-unknown-unknown --features wasm -- -D warnings
 
+  rust-bench:
+    name: Performance targets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Trigger latency < 1 ms, 256 voices in realtime, 30 s analysis < 1 s.
+      - run: cargo bench -p amigo-audio-core --bench realtime
+
   rust-test:
     name: Rust tests (${{ matrix.os }})
     strategy:
@@ -76,3 +86,25 @@ jobs:
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --trace off
+
+  desktop:
+    name: Desktop shell (Tauri v2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/amigo-trommel/src-tauri
+      - name: fmt, clippy, tests
+        working-directory: apps/amigo-trommel/src-tauri
+        run: |
+          mkdir -p ../dist
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
