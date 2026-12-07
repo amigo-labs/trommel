@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://amigo-labs.dev/trommel/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Famigo-labs.dev%2Fbadges%2Ftrommel%2Fstatus.json&style=flat-square" alt="Status"></a>
-  <a href="https://github.com/amigo-labs/amigo-trommel/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Famigo-labs.dev%2Fbadges%2Ftrommel%2Fversion.json&style=flat-square" alt="Release"></a>
+  <a href="https://github.com/amigo-labs/trommel/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Famigo-labs.dev%2Fbadges%2Ftrommel%2Fversion.json&style=flat-square" alt="Release"></a>
   <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Famigo-labs.dev%2Fbadges%2Ftrommel%2Flicense.json&style=flat-square" alt="License">
   <a href="https://amigo-labs.dev/trommel/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Famigo-labs.dev%2Fbadges%2Ftrommel%2Fsite.json&style=flat-square" alt="amigo-labs.dev"></a>
 </p>

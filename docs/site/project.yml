@@ -2,7 +2,7 @@
 schema: 1
 slug: trommel
 name: Trommel
-status: planned
+status: beta
 accent: "#a66cff"
 tagline:
   en: Game audio authoring with TypeScript as the source of truth
@@ -18,20 +18,22 @@ summary:
     diff-bar, typsicher und leicht zu teilen.
 about:
   en: |
-    amigo-trommel runs as a PWA in the browser and as a desktop app via Tauri. It produces
-    `.trommel` bundles that the Amigo Engine plays directly, either pre-rendered or as live synthesis
-    with runtime modulation.
+    amigo-trommel is a desktop app for Windows, macOS and Linux (Tauri v2, with native audio and
+    MIDI); the same editor also builds as a PWA for the browser. It produces `.trommel` bundles
+    that the `amigo-trommel-player` crate plays, either pre-rendered or as live synthesis with
+    runtime modulation; wiring the player into the Amigo Engine is still open.
 
-    It is not a synthesizer from scratch, not a DAW and not a tracker. The specification is written;
-    implementation starts once Pincel reaches 1.0.
+    It is not a synthesizer from scratch, not a DAW and not a tracker. Phase 1 is implemented and
+    in beta; open points are listed in the specs' implementation state.
   de: |
-    amigo-trommel läuft als PWA im Browser und als Desktop-App über Tauri. Es erzeugt
-    `.trommel`-Bundles, die die Amigo Engine direkt abspielt – entweder vorgerendert oder als
-    Live-Synthese mit Modulation zur Laufzeit.
+    amigo-trommel ist eine Desktop-App für Windows, macOS und Linux (Tauri v2, mit nativem Audio und
+    MIDI); derselbe Editor lässt sich auch als PWA für den Browser bauen. Es erzeugt
+    `.trommel`-Bundles, die das Crate `amigo-trommel-player` abspielt – entweder vorgerendert oder
+    als Live-Synthese mit Modulation zur Laufzeit; die Einbindung in die Amigo Engine steht noch aus.
 
-    Es ist kein Synthesizer von Grund auf, keine DAW und kein Tracker. Die Spezifikation steht; die
-    Umsetzung beginnt, sobald Pincel die Version 1.0 erreicht hat.
-platforms: [web, windows, macos, linux]
+    Es ist kein Synthesizer von Grund auf, keine DAW und kein Tracker. Phase 1 ist umgesetzt und in
+    der Beta; offene Punkte stehen im Implementierungsstand der Specs.
+platforms: [windows, macos, linux]
 license: AGPL-3.0-or-later
 
 features:
@@ -39,29 +41,47 @@ features:
     text:
       en: Import samples and shape them with envelopes, LFOs, filters and an FX chain, with Audacity-style waveform and spectrogram views, labels and selections.
       de: Samples importieren und mit Hüllkurven, LFOs, Filtern und einer FX-Kette formen – mit Waveform- und Spektrogramm-Ansicht, Labels und Auswahl im Stil von Audacity.
-    status: planned
   - title: { en: Patterns in grid and code, de: Patterns im Grid und als Code }
     text:
       en: Click patterns together in a step grid that writes Strudel code, or edit the Strudel code directly — two views on the same pattern.
       de: Patterns in einem Step-Grid zusammenklicken, das Strudel-Code erzeugt, oder den Strudel-Code direkt bearbeiten – zwei Ansichten auf dasselbe Pattern.
-    status: planned
   - title: { en: TypeScript as the source of truth, de: TypeScript als Source of Truth }
     text:
       en: Voices and patterns are TypeScript files in the project folder, not a proprietary format. Diff them in git, share them as npm packages, edit them in VS Code alongside the app.
       de: Voices und Patterns sind TypeScript-Dateien im Projektordner, kein proprietäres Format. Sie lassen sich mit Git vergleichen, als npm-Pakete teilen und neben der App in VS Code bearbeiten.
-    status: planned
   - title: { en: DSP in Rust, de: DSP in Rust }
     text:
       en: All audio processing runs in a Rust core compiled to WASM and native code, with a deterministic render path that is bit-identical across platforms for pre-rendering in CI.
       de: Die gesamte Audioverarbeitung läuft in einem Rust-Kern, der nach WASM und nativ kompiliert wird – mit einem deterministischen Render-Pfad, der für das Vorrendern in der CI plattformübergreifend bit-identisch ist.
-    status: planned
   - title: { en: Audio analysis, de: Audio-Analyse }
     text:
       en: Classic DSP analysis finds beats, onsets, loops and silence in samples.
       de: Klassische DSP-Analyse findet Beats, Onsets, Loops und Stille in Samples.
-    status: planned
   - title: { en: MIDI and engine export, de: MIDI und Engine-Export }
     text:
-      en: MIDI in and out, patterns as .mid files, and .trommel bundles for the Amigo Engine.
-      de: MIDI-Ein- und -Ausgang, Patterns als .mid-Dateien und .trommel-Bundles für die Amigo Engine.
-    status: planned
+      en: MIDI in and out (natively in the desktop app), patterns as .mid files, and .trommel bundles built with the `amigo-trommel-build` CLI.
+      de: MIDI-Ein- und -Ausgang (in der Desktop-App nativ), Patterns als .mid-Dateien und .trommel-Bundles, gebaut mit der CLI `amigo-trommel-build`.
+  - title: { en: AI agents via MCP, de: KI-Agents über MCP }
+    text:
+      en: "`trommel-mcp` lets Claude and other MCP clients edit, render and analyse the projects of a workspace; renders come back as levels, spectral balance, onsets and spectrogram images. The desktop app also offers a live endpoint for the open project."
+      de: "`trommel-mcp` lässt Claude und andere MCP-Clients die Projekte eines Workspace bearbeiten, rendern und analysieren; Renderings kommen als Pegel, spektrale Balance, Onsets und Spektrogramm-Bilder zurück. Die Desktop-App bietet zusätzlich einen Live-Endpunkt für das offene Projekt."
+
+downloads:
+  files:
+    - { os: windows, label: Installer (.exe), arch: x64, asset: amigo-trommel-windows-x64-setup.exe }
+    - { os: windows, label: { en: MSI package, de: MSI-Paket }, arch: x64, asset: amigo-trommel-windows-x64.msi }
+    - { os: macos, label: { en: Disk image (.dmg), de: Disk-Image (.dmg) }, arch: universal, asset: amigo-trommel-macos-universal.dmg }
+    - { os: linux, label: AppImage, arch: x64, asset: amigo-trommel-linux-x64.AppImage }
+    - { os: linux, label: ".deb (Debian, Ubuntu)", arch: x64, asset: amigo-trommel-linux-x64.deb }
+    - { os: linux, label: ".rpm (Fedora, openSUSE)", arch: x64, asset: amigo-trommel-linux-x64.rpm }
+    - { os: windows, label: MCP server (trommel-mcp), arch: x64, asset: trommel-mcp-windows-x64.exe }
+    - { os: macos, label: MCP server (trommel-mcp), arch: universal, asset: trommel-mcp-macos-universal }
+    - { os: linux, label: MCP server (trommel-mcp), arch: x64, asset: trommel-mcp-linux-x64 }
+    - { os: windows, label: Bundle CLI (amigo-trommel-build), arch: x64, asset: amigo-trommel-build-windows-x64.exe }
+    - { os: macos, label: Bundle CLI (amigo-trommel-build), arch: universal, asset: amigo-trommel-build-macos-universal }
+    - { os: linux, label: Bundle CLI (amigo-trommel-build), arch: x64, asset: amigo-trommel-build-linux-x64 }
+  checksums: SHA256SUMS
+  guide:
+    all:
+      en: The files are not signed with a code signing certificate, so Windows SmartScreen and macOS Gatekeeper warn at the first start. The desktop app updates itself; Help ▸ “Nach Updates suchen …” checks at once.
+      de: Die Dateien sind nicht mit einem Code-Signing-Zertifikat signiert; Windows SmartScreen und macOS Gatekeeper warnen deshalb beim ersten Start. Die Desktop-App aktualisiert sich selbst; Hilfe ▸ „Nach Updates suchen …“ prüft sofort.
