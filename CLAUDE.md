@@ -130,7 +130,7 @@ Versuchung wird groß sein, „nur kurz" Oscillator-Sources oder ML-Drum-Transcr
 
 ## Verzeichnis-Struktur
 
-Monorepo unter `amigo-labs/amigo-trommel`:
+Monorepo unter `amigo-labs/trommel`:
 
 ```
 amigo-trommel/

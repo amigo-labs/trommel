@@ -2,7 +2,7 @@
 # site's schema and fails when assets/brand/ (the icons made from the pixel
 # monogram) no longer matches docs/site/project.yml. The check lives in
 # amigo-labs/website (docs/project-data.md); regenerate the icons there with
-# `node scripts/monogram.ts amigo-labs/amigo-trommel --out ../amigo-trommel/assets/brand`.
+# `node scripts/monogram.ts amigo-labs/trommel --out ../trommel/assets/brand`.
 
 name: Site data
 
