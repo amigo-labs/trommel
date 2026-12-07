@@ -226,6 +226,9 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "amigo-trommel $TAG" --notes ""
-          gh release upload "$TAG" dist/* --clobber
-          gh release edit "$TAG" --draft=false --latest
+          # Release names as in Pincel and Blinzel: "Trommel 0.2.0".
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "Trommel ${TAG#v}" --generate-notes
+          fi
+          gh release upload "$TAG" --clobber dist/*
+          gh release edit "$TAG" --draft=false --latest --title "Trommel ${TAG#v}"

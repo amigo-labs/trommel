@@ -7,7 +7,7 @@
   "bump-patch-for-minor-pre-major": false,
   "draft": true,
   "force-tag-creation": true,
-  "pull-request-title-pattern": "chore: release amigo-trommel ${version}",
+  "pull-request-title-pattern": "chore: release Trommel ${version}",
   "pull-request-header": "Automated release proposed by release-please. Merging this PR tags the version and builds and publishes the release (Windows, macOS, Linux installers; signed updater artifacts; trommel-mcp and amigo-trommel-build binaries; SHA256SUMS).",
   "changelog-sections": [
     {"type": "feat", "section": "Features"},
