@@ -11,7 +11,7 @@ depends_on: [amigo-trommel, amigo-audio-core, amigo-trommel-runtime]
 
 ## Kontext
 
-Die Hauptspec (`amigo-trommel.md`) legt für Desktop fest: Audio-Output nativ über cpal, Pattern-Eval über QuickJS-NG, MIDI nativ über `midir`. Phase 1 hat bisher nur eine Tauri-v2-Shell mit nativem Projektzugriff gebaut. Audio läuft dort noch über Web Audio in der Webview. Ziel dieser Spec: Trommel-Desktop ist so nativ wie Pincel-Desktop (Referenz: `amigo-labs/amigo-pincel`, `docs/specs/desktop-app.md`).
+Die Hauptspec (`amigo-trommel.md`) legt für Desktop fest: Audio-Output nativ über cpal, Pattern-Eval über QuickJS-NG, MIDI nativ über `midir`. Phase 1 hat bisher nur eine Tauri-v2-Shell mit nativem Projektzugriff gebaut. Audio läuft dort noch über Web Audio in der Webview. Ziel dieser Spec: Trommel-Desktop ist so nativ wie Pincel-Desktop (Referenz: `amigo-labs/pincel`, `docs/specs/desktop-app.md`).
 
 Diese Spec schließt also Phase-1-Lücken (cpal, `midir`) und ergänzt die Desktop-Integration, die Pincel bereits hat.
 
