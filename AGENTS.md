@@ -1,6 +1,6 @@
-# amigo-trommel — CLAUDE.md
+# amigo-trommel — AGENTS.md
 
-Anweisungen für Claude Code zum Bauen von amigo-trommel basierend auf den Specs in `docs/specs/audio/`.
+Anweisungen für alle Coding-Agents (Claude Code liest sie über `CLAUDE.md`, das nur diese Datei importiert) zum Bauen von amigo-trommel basierend auf den Specs in `docs/specs/audio/`.
 
 ## Projekt-Übersicht
 
@@ -10,13 +10,13 @@ amigo-trommel ist ein TypeScript-natives Game-Audio-Authoring-Tool. Sample-basie
 
 ## Spec-Lesepfad
 
-Bevor du mit der Implementation startest, lies in dieser Reihenfolge:
+Bevor du etwas änderst, lies in dieser Reihenfolge:
 
 1. `docs/specs/audio/_index.md` — Übersicht
 2. `docs/specs/audio/amigo-trommel.md` — Hauptspec (Architektur, Workflow)
-3. Die für deine aktuelle Aufgabe relevanten Detail-Specs
+3. Die für deine aktuelle Aufgabe relevanten Detail-Specs (alle flach in `docs/specs/audio/`, auch `desktop-native.md` und `mcp.md`)
 
-Spec-Status-Flow: `draft → ready → implementing → stable`. Initial sind alle Specs auf `draft`.
+Spec-Status-Flow: `draft → ready → implementing → stable`. Der Stand je Spec steht in der Tabelle in `_index.md`: `amigo-audio-core` ist `stable`, die übrigen sind `implementing`.
 
 ## Stack-Constraints
 
@@ -51,30 +51,48 @@ Zwei Render-Pfade in `amigo-audio-core`:
 
 Pre-Render-Output wird in CI via Hash-Test validiert.
 
-## Implementierungs-Reihenfolge
+## Stand und offene Punkte
 
-Folge der Reihenfolge aus `_index.md`:
+Phase 1 ist in Umsetzung, seit v0.2.0 gibt es Releases. Offen laut `_index.md`: Tauri-Integration der Runtime, Opus/OGG im Build-Tool, persistente User-Marker, Encoder sowie ZIP-, npm- und Bild-Exporte.
 
-1. `amigo-audio-core` Basis (Sample-Player, Mixer)
-2. `amigo-trommel-runtime` Voice-API
-3. Voice-Modus Minimal-Version in Editor
-4. DSP-Erweiterungen (Modulation, Filter, FX)
-5. Voice-Modus Vollausbau
-6. Strudel-Integration
-7. Pattern-Modus (Grid + Code)
-8. Audio-Analyse
-9. `amigo-trommel-build` MVP
-10. MIDI
-11. Engine-Integration
-12. Polishing
+Jede Änderung führt zu einem lauffähigen Zustand. Keine wochenlangen Refactoring-Phasen ohne sichtbares Ergebnis.
 
-Jede dieser Phasen sollte zu einem lauffähigen Zustand führen. Keine wochenlange Refactoring-Phasen ohne sichtbares Ergebnis.
+## Toolchain und Befehle
+
+Rust ist in `rust-toolchain.toml` gepinnt (mit `wasm32-unknown-unknown`), dazu Node 22, pnpm 10 und `wasm-bindgen-cli` in genau der Version aus `Cargo.lock` (auch in `ci.yml` und `release.yml` gepinnt). Linux braucht `libasound2-dev`, für die Desktop-App zusätzlich `libwebkit2gtk-4.1-dev`, `libsoup-3.0-dev` und `librsvg2-dev`.
+
+```bash
+# Rust
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p amigo-audio-core --target wasm32-unknown-unknown --features wasm -- -D warnings
+cargo test --workspace                              # inkl. Determinismus-Hashes
+cargo bench -p amigo-audio-core --bench realtime    # Performance-Ziele
+
+# TypeScript (Reihenfolge zählt: der Editor prüft gegen das dist/ der Runtime)
+pnpm install
+pnpm build:wasm
+pnpm --filter @amigo/trommel build
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+pnpm --filter demo.trommel typecheck
+
+# Editor
+pnpm --filter amigo-trommel dev
+pnpm --filter amigo-trommel e2e                     # Playwright
+pnpm --filter amigo-trommel tauri dev
+
+# Desktop-Shell: eigener Cargo-Workspace, von --workspace nicht erfasst
+cd apps/amigo-trommel/src-tauri && mkdir -p ../dist && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+- **Generiert:** `crates/amigo-trommel-js/js/` ist die gebündelte Runtime für QuickJS. Nach Änderungen an `packages/amigo-trommel-runtime` `pnpm --filter @amigo/trommel bundle:core` laufen lassen und committen, sonst wird die CI rot.
+- **Releases:** Conventional Commits; release-please pflegt den Release-PR, nach dem Merge baut `release.yml` Installer und CLIs (`docs/RELEASING.md`).
 
 ## Code-Konventionen
 
 ### Rust
 
-- Edition 2024
+- Edition 2024, `unsafe_code = "deny"` im Workspace
 - `cargo fmt` vor jedem Commit
 - `cargo clippy` darf keine Warnings haben
 - Tests in `tests/`, Benchmarks in `benches/`
@@ -133,24 +151,24 @@ Versuchung wird groß sein, „nur kurz" Oscillator-Sources oder ML-Drum-Transcr
 Monorepo unter `amigo-labs/trommel`:
 
 ```
-amigo-trommel/
+trommel/
 ├── crates/
-│   └── amigo-audio-core/
+│   ├── amigo-audio-core/            # DSP, Voices, Mixer, Analyse; nativ und WASM
+│   ├── amigo-trommel-js/            # Runtime in QuickJS (rquickjs)
+│   ├── amigo-trommel-native-audio/  # Audio-Ausgabe über cpal
+│   ├── amigo-trommel-player/        # Spielt gebaute Bundles ab (für die Engine)
+│   ├── trommel-agent/               # Agent-Tools über einem Projekt-Workspace
+│   └── trommel-mcp/                 # MCP-Server (stdio)
 ├── packages/
-│   ├── amigo-trommel-runtime/
-│   └── amigo-trommel-build/
-├── apps/
-│   └── amigo-trommel/             # Svelte + Tauri Editor
-├── docs/
-│   └── specs/audio/
-├── CLAUDE.md                       # diese Datei
-├── README.md
-└── Cargo.toml                      # Workspace
+│   ├── amigo-trommel-runtime/       # @amigo/trommel (TypeScript, Strudel, Worklet)
+│   └── amigo-trommel-build/         # Build-CLI (Rust)
+├── apps/amigo-trommel/              # Svelte-Editor; src-tauri/ = Desktop-Shell
+├── examples/demo.trommel/           # Demo-Projekt, wird in der CI geprüft
+├── docs/specs/audio/                # Specs
+├── docs/site/                       # Daten für amigo-labs.dev/trommel
+├── AGENTS.md                        # diese Datei (CLAUDE.md importiert sie nur)
+└── Cargo.toml                       # Workspace
 ```
-
-## Voraussetzungen für Implementations-Start
-
-**Pincel muss zu v1.0 sein**, bevor Trommel-Implementation startet. Trommel ist nicht parallel zu Pincel-Implementation zu bauen — Fokus-Risiko.
 
 ## Spec-Änderungen während Implementation
 

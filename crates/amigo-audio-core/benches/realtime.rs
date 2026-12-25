@@ -1,4 +1,4 @@
-//! Performance targets from CLAUDE.md, measured with `std::time` (no extra
+//! Performance targets from AGENTS.md, measured with `std::time` (no extra
 //! dependencies): `cargo bench -p amigo-audio-core`.
 //!
 //! * voice trigger latency < 1 ms
