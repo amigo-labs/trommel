@@ -1058,9 +1058,7 @@ Fraction.prototype = {
 };
 // ../../node_modules/.pnpm/@strudel+pattern@1.3.0/node_modules/@strudel/pattern/dist/index.mjs
 var xt = "strudel.log";
-var se$1 = 1e3;
-var _t;
-var vt;
+var se$1 = 1e3, _t, vt;
 function Bt(t, e = "cyclist") {
 	typeof process < "u" && process.env.NODE_ENV === "development" && console.error(t), H(`[${e}] error: ${t.message}`);
 }
@@ -1073,9 +1071,7 @@ function H(t, e, n = {}) {
 	} })));
 }
 H.key = xt;
-var Dn$1 = (t) => /^[a-gA-G][#bsf]*[0-9]*$/.test(t);
-var ct$1 = (t) => /^[a-gA-G][#bsf]*-?[0-9]*$/.test(t);
-var oe$1 = (t) => {
+var Dn$1 = (t) => /^[a-gA-G][#bsf]*[0-9]*$/.test(t), ct$1 = (t) => /^[a-gA-G][#bsf]*-?[0-9]*$/.test(t), oe$1 = (t) => {
 	if (typeof t != "string") return [];
 	const [e, n = "", r] = t.match(/^([a-gA-G])([#bsf]*)(-?[0-9]*)$/)?.slice(1) || [];
 	return e ? [
@@ -1083,8 +1079,7 @@ var oe$1 = (t) => {
 		n,
 		r ? Number(r) : void 0
 	] : [];
-};
-var ie$1 = {
+}, ie$1 = {
 	c: 0,
 	d: 2,
 	e: 4,
@@ -1092,23 +1087,17 @@ var ie$1 = {
 	g: 7,
 	a: 9,
 	b: 11
-};
-var ue$1 = {
+}, ue$1 = {
 	"#": 1,
 	b: -1,
 	s: 1,
 	f: -1
-};
-var ce$1 = (t) => t?.split("").reduce((e, n) => e + ue$1[n], 0) || 0;
-var $ = (t, e = 3) => {
+}, ce$1 = (t) => t?.split("").reduce((e, n) => e + ue$1[n], 0) || 0, $ = (t, e = 3) => {
 	const [n, r, s = e] = oe$1(t);
 	if (!n) throw new Error("not a note: \"" + t + "\"");
 	const o = ie$1[n.toLowerCase()], i = ce$1(r);
 	return (Number(s) + 1) * 12 + o + i;
-};
-var st = (t) => Math.pow(2, (t - 69) / 12) * 440;
-var ae$1 = (t) => 12 * Math.log(t / 440) / Math.LN2 + 69;
-var Qn$1 = (t, e) => {
+}, st = (t) => Math.pow(2, (t - 69) / 12) * 440, ae$1 = (t) => 12 * Math.log(t / 440) / Math.LN2 + 69, Qn$1 = (t, e) => {
 	if (typeof t != "object") throw new Error("valueToMidi: expected object value");
 	let { freq: n, note: r } = t;
 	if (typeof n == "number") return ae$1(n);
@@ -1116,9 +1105,7 @@ var Qn$1 = (t, e) => {
 	if (typeof r == "number") return r;
 	if (!e) throw new Error("valueToMidi: expected freq or note to be set");
 	return e;
-};
-var $n$1 = (t, e) => (t - e) * 1e3;
-var le$1 = [
+}, $n$1 = (t, e) => (t - e) * 1e3, le$1 = [
 	"C",
 	"Db",
 	"D",
@@ -1131,26 +1118,21 @@ var le$1 = [
 	"A",
 	"Bb",
 	"B"
-];
-var Gn$1 = (t) => {
+], Gn$1 = (t) => {
 	const e = Math.floor(t / 12) - 1;
 	return le$1[t % 12] + e;
-};
-var N = (t, e) => (t % e + e) % e;
-var fe$1 = (t) => t.reduce((e, n) => e + n) / t.length;
+}, N = (t, e) => (t % e + e) % e, fe$1 = (t) => t.reduce((e, n) => e + n) / t.length;
 function pe$1(t, e = 0) {
 	return isNaN(Number(t)) ? (H(`"${t}" is not a number, falling back to ${e}`, "warning"), e) : t;
 }
-var Un$1 = (t, e) => N(Math.round(pe$1(t ?? 0, 0)), e);
-var Kn$1 = (t) => {
+var Un$1 = (t, e) => N(Math.round(pe$1(t ?? 0, 0)), e), Kn$1 = (t) => {
 	let { value: e, context: n } = t, r = e;
 	if (typeof r == "object" && !Array.isArray(r) && (r = r.note || r.n || r.value, r === void 0)) throw new Error(`cannot find a playable note for ${JSON.stringify(e)}`);
 	if (typeof r == "number" && n.type !== "frequency") r = st(t.value);
 	else if (typeof r == "number" && n.type === "frequency") r = t.value;
 	else if (typeof r != "string" || !ct$1(r)) throw new Error("not a note: " + JSON.stringify(r));
 	return r;
-};
-var he$1 = (t) => {
+}, he$1 = (t) => {
 	let { value: e, context: n } = typeof t == "object" ? t : {
 		value: t,
 		context: { type: "note" }
@@ -1160,16 +1142,7 @@ var he$1 = (t) => {
 	else if (typeof e == "string" && ct$1(e)) e = st($(e));
 	else if (typeof e != "number") throw new Error("not a note or frequency: " + e);
 	return e;
-};
-var de$1 = (t) => he$1(t);
-var Ot = (t, e) => t.slice(e).concat(t.slice(0, e));
-var me$1 = (...t) => t.reduce((e, n) => (...r) => e(n(...r)), (e) => e);
-var Xn$1 = (...t) => me$1(...t.reverse());
-var G = (t) => t.filter((e) => e != null);
-var E = (t) => [].concat(...t);
-var D = (t) => t;
-var Yn$1 = (t, e) => t;
-var Z$1 = (t, e) => Array.from({ length: e - t + 1 }, (n, r) => r + t);
+}, de$1 = (t) => he$1(t), Ot = (t, e) => t.slice(e).concat(t.slice(0, e)), me$1 = (...t) => t.reduce((e, n) => (...r) => e(n(...r)), (e) => e), Xn$1 = (...t) => me$1(...t.reverse()), G = (t) => t.filter((e) => e != null), E = (t) => [].concat(...t), D = (t) => t, Yn$1 = (t, e) => t, Z$1 = (t, e) => Array.from({ length: e - t + 1 }, (n, r) => r + t);
 function y(t, e, n = t.length) {
 	const r = function s(...o) {
 		if (o.length >= n) return t.apply(this, o);
@@ -1211,18 +1184,13 @@ function ye$1(t) {
 	if (typeof n < "u") return n;
 	throw new Error(`cannot parse as fractional: "${t}"`);
 }
-var Zn$1 = (t) => Tt(t, ye$1);
-var Jt$1 = function(t, e) {
+var Zn$1 = (t) => Tt(t, ye$1), Jt$1 = function(t, e) {
 	return [e.slice(0, t), e.slice(t)];
-};
-var at$1 = (t, e, n) => e.map((r, s) => t(r, n[s]));
-var we$1 = function(t) {
+}, at$1 = (t, e, n) => e.map((r, s) => t(r, n[s])), we$1 = function(t) {
 	const e = [];
 	for (let n = 0; n < t.length - 1; ++n) e.push([t[n], t[n + 1]]);
 	return e;
-};
-var ge$1 = (t, e, n) => Math.min(Math.max(t, e), n);
-var be$1 = [
+}, ge$1 = (t, e, n) => Math.min(Math.max(t, e), n), be$1 = [
 	"Do",
 	"Reb",
 	"Re",
@@ -1235,8 +1203,7 @@ var be$1 = [
 	"La",
 	"Sib",
 	"Si"
-];
-var _e$1 = [
+], _e$1 = [
 	"Sa",
 	"Re",
 	"Ga",
@@ -1244,8 +1211,7 @@ var _e$1 = [
 	"Pa",
 	"Dha",
 	"Ni"
-];
-var ve$1 = [
+], ve$1 = [
 	"C",
 	"Db",
 	"D",
@@ -1258,8 +1224,7 @@ var ve$1 = [
 	"A",
 	"Hb",
 	"H"
-];
-var qe$1 = [
+], qe$1 = [
 	"Ni",
 	"Pab",
 	"Pa",
@@ -1272,8 +1237,7 @@ var qe$1 = [
 	"Ke",
 	"Zob",
 	"Zo"
-];
-var ke$1 = [
+], ke$1 = [
 	"I",
 	"Ro",
 	"Ha",
@@ -1281,8 +1245,7 @@ var ke$1 = [
 	"Ho",
 	"He",
 	"To"
-];
-var Se$1 = [
+], Se$1 = [
 	"C",
 	"Db",
 	"D",
@@ -1295,8 +1258,7 @@ var Se$1 = [
 	"A",
 	"Bb",
 	"B"
-];
-var tr$1 = (t, e = "letters") => {
+], tr$1 = (t, e = "letters") => {
 	return (e === "solfeggio" ? be$1 : e === "indian" ? _e$1 : e === "german" ? ve$1 : e === "byzantine" ? qe$1 : e === "japanese" ? ke$1 : Se$1)[t % 12] + (Math.floor(t / 12) - 1);
 };
 function er$1(t) {
@@ -1444,16 +1406,13 @@ Fraction.prototype.show = function() {
 Fraction.prototype.or = function(t) {
 	return this.eq(0) ? t : this;
 };
-var h = (t) => Fraction(t);
-var Je$1 = (...t) => {
+var h = (t) => Fraction(t), Je$1 = (...t) => {
 	if (t = G(t), t.length !== 0) return t.reduce((e, n) => e.gcd(n), h(1));
-};
-var F = (...t) => {
+}, F = (...t) => {
 	if (t = G(t), t.length === 0) return;
 	const e = t.pop();
 	return t.reduce((n, r) => n === void 0 || r === void 0 ? void 0 : n.lcm(r), e);
-};
-var Ne$1 = (t) => t instanceof Fraction;
+}, Ne$1 = (t) => t instanceof Fraction;
 h._original = Fraction;
 var g = class g {
 	constructor(e, n) {
@@ -1666,12 +1625,10 @@ function Le$1(t, e = 60) {
 `);
 }
 var Pe$1 = {};
-var ot$1;
-var z$1 = !0;
+var ot$1, z$1 = !0;
 var cr$1 = function(t) {
 	z$1 = !!t;
-};
-var ar$1 = (t) => ot$1 = t;
+}, ar$1 = (t) => ot$1 = t;
 var f = class f {
 	/**
 	* Create a pattern. As an end user, you will most likely not create a Pattern directly.
@@ -1859,9 +1816,7 @@ var f = class f {
 	squeezeJoin() {
 		const e = this;
 		function n(r) {
-			const s = e.discreteOnly().query(r);
 			function o(u) {
-				const l = u.value._focusSpan(u.wholeOrPart()).query(r.setSpan(u.part));
 				function d(m, _) {
 					let k;
 					if (_.whole && m.whole && (k = _.whole.intersection(m.whole), !k)) return;
@@ -1870,9 +1825,9 @@ var f = class f {
 					const x = _.combineContext(m);
 					return new w(k, v, _.value, x);
 				}
-				return l.map((m) => d(u, m));
+				return u.value._focusSpan(u.wholeOrPart()).query(r.setSpan(u.part)).map((m) => d(u, m));
 			}
-			return E(s.map(o)).filter((u) => u);
+			return E(e.discreteOnly().query(r).map(o)).filter((u) => u);
 		}
 		return new f(n);
 	}
@@ -2392,8 +2347,7 @@ var Re$1 = (t, e) => t.spanEquals(e);
 f.prototype.collect = function() {
 	return this.withHaps((t) => Ee$1(Re$1, t).map((e) => new w(e[0].whole, e[0].part, e, {})));
 };
-var lr$1 = a("arpWith", (t, e) => e.collect().fmap((n) => p(t(n))).innerJoin().withHap((n) => new w(n.whole, n.part, n.value.value, n.combineContext(n.value))));
-var fr$1 = a("arp", (t, e) => e.arpWith((n) => p(t).fmap((r) => n[N(r, n.length)])), !1);
+var lr$1 = a("arpWith", (t, e) => e.collect().fmap((n) => p(t(n))).innerJoin().withHap((n) => new w(n.whole, n.part, n.value.value, n.combineContext(n.value)))), fr$1 = a("arp", (t, e) => e.arpWith((n) => p(t).fmap((r) => n[N(r, n.length)])), !1);
 function X$1(t) {
 	return !Array.isArray(t) && typeof t == "object" && !Ne$1(t);
 }
@@ -2657,8 +2611,7 @@ var He$1 = {
 	*/
 	or: [(t, e) => t || e],
 	func: [(t, e) => e(t)]
-};
-var zt = () => {
+}, zt = () => {
 	for (const [t, [e, n]] of Object.entries(He$1)) f.prototype["_" + t] = function(r) {
 		return this.fmap((s) => e(s, r));
 	}, Object.defineProperty(f.prototype, t, {
@@ -2685,8 +2638,7 @@ var lt = [
 	"Reset",
 	"Restart",
 	"Poly"
-];
-var Fe$1 = lt.map((t) => t.toLowerCase());
+], Fe$1 = lt.map((t) => t.toLowerCase());
 (function() {
 	zt();
 	for (const t of lt) f.prototype[t.toLowerCase()] = function(...e) {
@@ -2712,13 +2664,7 @@ var Fe$1 = lt.map((t) => t.toLowerCase());
 })();
 var pr$1 = (t) => {
 	t = t?.toLowerCase(), it !== t && Fe$1.includes(t) && (it = t, zt());
-};
-var hr$2 = A;
-var dr$2 = A;
-var mr$2 = mt$1;
-var U = (t) => new f(() => [], t);
-var q = U(1);
-var M = U(0);
+}, hr$2 = A, dr$2 = A, mr$2 = mt$1, U = (t) => new f(() => [], t), q = U(1), M = U(0);
 function S(t) {
 	function e(r) {
 		return r.span.spanCycles.map((s) => new w(h(s.begin).wholeCycle(), s, t));
@@ -2828,41 +2774,7 @@ function qt(...t) {
 function ut$1(t) {
 	return Array.isArray(t) ? t.length == 0 ? [q, 0] : t.length == 1 ? ut$1(t[0]) : [O(...t.map((e) => ut$1(e)[0])), t.length] : [p(t), 1];
 }
-var gr$1 = y((t, e) => p(e).mask(t));
-var br$2 = y((t, e) => p(e).struct(t));
-var _r$2 = y((t, e) => p(e).superimpose(...t));
-var vr$1 = y((t, e) => p(e).withValue(t));
-var qr$1 = y((t, e) => p(e).bind(t));
-var kr$2 = y((t, e) => p(e).innerBind(t));
-var Sr$2 = y((t, e) => p(e).outerBind(t));
-var Ar$1 = y((t, e) => p(e).squeezeBind(t));
-var Cr$1 = y((t, e) => p(e).stepBind(t));
-var xr$2 = y((t, e) => p(e).polyBind(t));
-var Br$1 = y((t, e) => p(e).set(t));
-var Or$1 = y((t, e) => p(e).keep(t));
-var Mr$1 = y((t, e) => p(e).keepif(t));
-var Tr$1 = y((t, e) => p(e).add(t));
-var Jr$1 = y((t, e) => p(e).sub(t));
-var Nr$1 = y((t, e) => p(e).mul(t));
-var zr$1 = y((t, e) => p(e).div(t));
-var Lr$1 = y((t, e) => p(e).mod(t));
-var Pr$1 = y((t, e) => p(e).pow(t));
-var Er$1 = y((t, e) => p(e).band(t));
-var Rr$1 = y((t, e) => p(e).bor(t));
-var Wr$1 = y((t, e) => p(e).bxor(t));
-var Hr$1 = y((t, e) => p(e).blshift(t));
-var Fr$1 = y((t, e) => p(e).brshift(t));
-var jr$2 = y((t, e) => p(e).lt(t));
-var Ir$1 = y((t, e) => p(e).gt(t));
-var Vr$1 = y((t, e) => p(e).lte(t));
-var Dr$1 = y((t, e) => p(e).gte(t));
-var Qr$1 = y((t, e) => p(e).eq(t));
-var $r$1 = y((t, e) => p(e).eqt(t));
-var Gr$1 = y((t, e) => p(e).ne(t));
-var Ur$1 = y((t, e) => p(e).net(t));
-var Kr$1 = y((t, e) => p(e).and(t));
-var Xr$1 = y((t, e) => p(e).or(t));
-var Yr$1 = y((t, e) => p(e).func(t));
+var gr$1 = y((t, e) => p(e).mask(t)), br$2 = y((t, e) => p(e).struct(t)), _r$2 = y((t, e) => p(e).superimpose(...t)), vr$1 = y((t, e) => p(e).withValue(t)), qr$1 = y((t, e) => p(e).bind(t)), kr$2 = y((t, e) => p(e).innerBind(t)), Sr$2 = y((t, e) => p(e).outerBind(t)), Ar$1 = y((t, e) => p(e).squeezeBind(t)), Cr$1 = y((t, e) => p(e).stepBind(t)), xr$2 = y((t, e) => p(e).polyBind(t)), Br$1 = y((t, e) => p(e).set(t)), Or$1 = y((t, e) => p(e).keep(t)), Mr$1 = y((t, e) => p(e).keepif(t)), Tr$1 = y((t, e) => p(e).add(t)), Jr$1 = y((t, e) => p(e).sub(t)), Nr$1 = y((t, e) => p(e).mul(t)), zr$1 = y((t, e) => p(e).div(t)), Lr$1 = y((t, e) => p(e).mod(t)), Pr$1 = y((t, e) => p(e).pow(t)), Er$1 = y((t, e) => p(e).band(t)), Rr$1 = y((t, e) => p(e).bor(t)), Wr$1 = y((t, e) => p(e).bxor(t)), Hr$1 = y((t, e) => p(e).blshift(t)), Fr$1 = y((t, e) => p(e).brshift(t)), jr$2 = y((t, e) => p(e).lt(t)), Ir$1 = y((t, e) => p(e).gt(t)), Vr$1 = y((t, e) => p(e).lte(t)), Dr$1 = y((t, e) => p(e).gte(t)), Qr$1 = y((t, e) => p(e).eq(t)), $r$1 = y((t, e) => p(e).eqt(t)), Gr$1 = y((t, e) => p(e).ne(t)), Ur$1 = y((t, e) => p(e).net(t)), Kr$1 = y((t, e) => p(e).and(t)), Xr$1 = y((t, e) => p(e).or(t)), Yr$1 = y((t, e) => p(e).func(t));
 function a(t, e, n = !0, r = !1, s = (o) => o.innerJoin()) {
 	if (ft$1(t)) throw new Error(`Name argument for register is a pattern, try using single quotes ('name') instead of double quotes ("name")`);
 	if (Array.isArray(t)) {
@@ -3087,9 +2999,7 @@ f.prototype.tag = function(t) {
 		tags: (e.tags || []).concat([t])
 	}));
 };
-var vo$1 = a("filter", (t, e) => e.withHaps((n) => n.filter(t)));
-var qo$1 = a("filterWhen", (t, e) => e.filter((n) => t(n.whole.begin)));
-var ko$1 = a("within", (t, e, n, r) => A(n(r.filterWhen((s) => s.cyclePos() >= t && s.cyclePos() <= e)), r.filterWhen((s) => s.cyclePos() < t || s.cyclePos() > e)));
+var vo$1 = a("filter", (t, e) => e.withHaps((n) => n.filter(t))), qo$1 = a("filterWhen", (t, e) => e.filter((n) => t(n.whole.begin))), ko$1 = a("within", (t, e, n, r) => A(n(r.filterWhen((s) => s.cyclePos() >= t && s.cyclePos() <= e)), r.filterWhen((s) => s.cyclePos() < t || s.cyclePos() > e)));
 f.prototype.stepJoin = function() {
 	const t = this, e = B(...kt(St(t.queryArc(0, 1))))._steps, n = function(r) {
 		return B(...kt(St(t.early(r.span.begin.sam()).query(r.setSpan(new g(h(0), h(1))))))).query(r);
@@ -3177,20 +3087,15 @@ var Ze$1 = I("take", function(t, e) {
 	n && (t = t.abs());
 	const r = t.div(e._steps);
 	return r.lte(0) ? M : r.gte(1) ? e : n ? e.zoom(h(1).sub(r), 1) : e.zoom(0, r);
-});
-var tn$1 = I("drop", function(t, e) {
+}), tn$1 = I("drop", function(t, e) {
 	return e.hasSteps ? (t = h(t), t.lt(0) ? e.take(e._steps.add(t)) : e.take(h(0).sub(e._steps.sub(t)))) : M;
-});
-var en$1 = I("extend", function(t, e) {
+}), en$1 = I("extend", function(t, e) {
 	return e.fast(t).expand(t);
-});
-var So$1 = I("replicate", function(t, e) {
+}), So$1 = I("replicate", function(t, e) {
 	return e.repeatCycles(t).fast(t).expand(t);
-});
-var nn$1 = I("expand", function(t, e) {
+}), nn$1 = I("expand", function(t, e) {
 	return e.withSteps((n) => n.mul(h(t)));
-});
-var rn$1 = I("contract", function(t, e) {
+}), rn$1 = I("contract", function(t, e) {
 	return e.withSteps((n) => n.div(h(t)));
 });
 f.prototype.shrinklist = function(t) {
@@ -3221,20 +3126,17 @@ var sn$1 = (t, e) => e.shrinklist(t);
 f.prototype.growlist = function(t) {
 	return this.shrinklist(t).reverse();
 };
-var Ao$1 = (t, e) => e.growlist(t);
-var on$1 = a("shrink", function(t, e) {
+var Ao$1 = (t, e) => e.growlist(t), on$1 = a("shrink", function(t, e) {
 	if (!e.hasSteps) return M;
 	const n = e.shrinklist(t), r = B(...n);
 	return r._steps = n.reduce((s, o) => s.add(o._steps), h(0)), r;
-}, !0, !1, (t) => t.stepJoin());
-var Co$1 = a("grow", function(t, e) {
+}, !0, !1, (t) => t.stepJoin()), Co$1 = a("grow", function(t, e) {
 	if (!e.hasSteps) return M;
 	const n = e.shrinklist(h(0).sub(t));
 	n.reverse();
 	const r = B(...n);
 	return r._steps = n.reduce((s, o) => s.add(o._steps), h(0)), r;
-}, !0, !1, (t) => t.stepJoin());
-var un$1 = function(t, ...e) {
+}, !0, !1, (t) => t.stepJoin()), un$1 = function(t, ...e) {
 	return t.tour(...e);
 };
 f.prototype.tour = function(...t) {
@@ -3248,12 +3150,7 @@ var cn$1 = function(...t) {
 	t = t.filter((r) => r.hasSteps);
 	const e = j$1(...t.map((r) => r._slow(r._steps))), n = F(...t.map((r) => r._steps));
 	return e._fast(n).setSteps(n);
-};
-var xo$1 = B;
-var an$1 = B;
-var Bo$1 = B;
-var Oo$1 = Ye$1;
-var Mo$1 = mt$1;
+}, xo$1 = B, an$1 = B, Bo$1 = B, Oo$1 = Ye$1, Mo$1 = mt$1;
 f.prototype.s_polymeter = f.prototype.polymeter;
 var To$1 = on$1;
 f.prototype.s_taper = f.prototype.shrink;
@@ -3453,126 +3350,67 @@ function wi$1(t) {
 var C = (t) => {
 	const e = (n) => [new w(void 0, n.span, t(n.span.begin, n.controls))];
 	return new f(e);
-};
-var et = C((t) => N(t, 1));
-var Dt$1 = et.toBipolar();
-var yt$1 = C((t) => 1 - N(t, 1));
-var Qt$1 = yt$1.toBipolar();
-var $t = C((t) => Math.sin(Math.PI * 2 * t));
-var bn$1 = $t.fromBipolar();
-var gi$1 = bn$1._early(h(1).div(4));
-var bi$1 = $t._early(h(1).div(4));
-var _n$1 = C((t) => Math.floor(N(t * 2, 2)));
-var _i$1 = _n$1.toBipolar();
-var vn$1 = C((t) => 1 - Math.floor(N(t * 2, 2)));
-var vi$1 = vn$1.toBipolar();
-var qi$1 = O(et, yt$1);
-var ki$1 = O(Dt$1, Qt$1);
-var Si$1 = O(yt$1, et);
-var Ai$1 = O(Qt$1, Dt$1);
-var Ci$1 = C(D);
-var wt$1 = 0;
-var gt$1 = 0;
+}, et = C((t) => N(t, 1)), Dt$1 = et.toBipolar(), yt$1 = C((t) => 1 - N(t, 1)), Qt$1 = yt$1.toBipolar(), $t = C((t) => Math.sin(Math.PI * 2 * t)), bn$1 = $t.fromBipolar(), gi$1 = bn$1._early(h(1).div(4)), bi$1 = $t._early(h(1).div(4)), _n$1 = C((t) => Math.floor(N(t * 2, 2))), _i$1 = _n$1.toBipolar(), vn$1 = C((t) => 1 - Math.floor(N(t * 2, 2))), vi$1 = vn$1.toBipolar(), qi$1 = O(et, yt$1), ki$1 = O(Dt$1, Qt$1), Si$1 = O(yt$1, et), Ai$1 = O(Qt$1, Dt$1), Ci$1 = C(D);
+var wt$1 = 0, gt$1 = 0;
 typeof window < "u" && document.addEventListener("mousemove", (t) => {
 	wt$1 = t.clientY / document.body.clientHeight, gt$1 = t.clientX / document.body.clientWidth;
 });
-var xi$1 = C(() => wt$1);
-var Bi$1 = C(() => wt$1);
-var Oi$1 = C(() => gt$1);
-var Mi$1 = C(() => gt$1);
-var qn$1 = (t) => (t |= 0, t ^= t >>> 16, t = Math.imul(t, 0x85ebca6b), t ^= t >>> 13, t = Math.imul(t, 0xc2b2ae35), t ^= t >>> 16, t >>> 0);
-var kn$1 = (t) => Math.floor(t * 536870912);
-var Sn$1 = (t, e = 0, n = 0) => {
+var xi$1 = C(() => wt$1), Bi$1 = C(() => wt$1), Oi$1 = C(() => gt$1), Mi$1 = C(() => gt$1), qn$1 = (t) => (t |= 0, t ^= t >>> 16, t = Math.imul(t, 0x85ebca6b), t ^= t >>> 13, t = Math.imul(t, 0xc2b2ae35), t ^= t >>> 16, t >>> 0), kn$1 = (t) => Math.floor(t * 536870912), Sn$1 = (t, e = 0, n = 0) => {
 	const r = t >>> 0 >>> 0, s = Math.floor(t / 4294967296) >>> 0;
 	let o = r ^ Math.imul(s ^ 0x85ebca6b, 0xc2b2ae35);
 	return o ^= Math.imul(e ^ 0x7f4a7c15, 0x9e3779b9), o ^= Math.imul(n ^ 374761393, 668265261), o >>> 0;
-};
-var At = (t, e = 0, n = 0) => qn$1(Sn$1(t, e, n)) / 4294967296;
-var An$1 = (t, e, n = 0) => {
+}, At = (t, e = 0, n = 0) => qn$1(Sn$1(t, e, n)) / 4294967296, An$1 = (t, e, n = 0) => {
 	const r = kn$1(t);
 	if (e === 1) return At(r, 0, n);
 	const s = new Array(e);
 	for (let o = 0; o < e; o++) s[o] = At(r, o, n);
 	return s;
-};
-var Gt$1 = (t) => {
+}, Gt$1 = (t) => {
 	const e = t << 13 ^ t, n = e >> 17 ^ e;
 	return n << 5 ^ n;
-};
-var Cn$1 = (t) => t - Math.trunc(t);
-var xn$1 = (t) => Gt$1(Math.trunc(Cn$1(t / 300) * 536870912));
-var Ct = (t) => t % 536870912 / 536870912;
-var Bn$1 = (t, e) => {
+}, Cn$1 = (t) => t - Math.trunc(t), xn$1 = (t) => Gt$1(Math.trunc(Cn$1(t / 300) * 536870912)), Ct = (t) => t % 536870912 / 536870912, Bn$1 = (t, e) => {
 	if (e === 1) return Math.abs(Ct(t));
 	const n = [];
 	for (let r = 0; r < e; r++) n.push(Ct(t)), t = Gt$1(t);
 	return n;
-};
-var On$1 = (t, e) => Bn$1(xn$1(t), e);
+}, On$1 = (t, e) => Bn$1(xn$1(t), e);
 var Ut$1 = "legacy";
-var R = (t, e = 1, n = 0) => Ut$1 === "legacy" ? On$1(t + n, e) : An$1(t, e, n);
-var Ti$1 = (t = "legacy") => Ut$1 = t;
-var Mn$1 = (t) => et.range(0, t).round().segment(t);
-var Ji$1 = (t) => {
+var R = (t, e = 1, n = 0) => Ut$1 === "legacy" ? On$1(t + n, e) : An$1(t, e, n), Ti$1 = (t = "legacy") => Ut$1 = t, Mn$1 = (t) => et.range(0, t).round().segment(t), Ji$1 = (t) => {
 	return Tn$1(t, p(t).log2().floor().add(1));
-};
-var Tn$1 = (t, e = 16) => {
+}, Tn$1 = (t, e = 16) => {
 	e = p(e);
 	const n = Mn$1(e).mul(-1).add(e.sub(1));
 	return p(t).segment(e).brshift(n).band(S(1));
-};
-var Ni$1 = (t) => {
+}, Ni$1 = (t) => {
 	return Jn$1(t, p(t).log2().floor().add(1));
-};
-var Jn$1 = (t, e = 16) => p(t).withValue((n) => (r) => {
+}, Jn$1 = (t, e = 16) => p(t).withValue((n) => (r) => {
 	const s = [];
 	for (let o = r - 1; o >= 0; o--) s.push(n >> o & 1);
 	return s;
-}).appLeft(p(e));
-var zi$1 = (t) => C((e, n) => (r) => R(e, r, n.randSeed).map(Math.abs)).appLeft(p(t));
-var Nn$1 = (t) => C((e, n) => {
+}).appLeft(p(e)), zi$1 = (t) => C((e, n) => (r) => R(e, r, n.randSeed).map(Math.abs)).appLeft(p(t)), Nn$1 = (t) => C((e, n) => {
 	let r = R(e.floor().add(.5), t, n.randSeed);
 	Array.isArray(r) || (r = [r]);
 	return r.map((i, u) => [i, u]).sort((i, u) => (i[0] > u[0]) - (i[0] < u[0])).map((i) => i[1])[N(e.cyclePos().mul(t).floor(), t)];
-})._segment(t);
-var Kt$1 = (t, e, n) => {
+})._segment(t), Kt$1 = (t, e, n) => {
 	const r = [...Array(e).keys()].map((s) => n.zoom(h(s).div(e), h(s + 1).div(e)));
 	return t.fmap((s) => r[s].repeatCycles(e)._fast(e)).innerJoin();
-};
-var Li$1 = a("shuffle", (t, e) => Kt$1(Nn$1(t), t, e));
-var Pi$1 = a("scramble", (t, e) => Kt$1(Yt$1(t)._segment(t), t, e));
-var zn$1 = (t, e) => new f((n) => {
+}, Li$1 = a("shuffle", (t, e) => Kt$1(Nn$1(t), t, e)), Pi$1 = a("scramble", (t, e) => Kt$1(Yt$1(t)._segment(t), t, e)), zn$1 = (t, e) => new f((n) => {
 	let { randSeed: r, ...s } = n.controls;
 	return r = t(r), e.query(n.setControls({
 		...s,
 		randSeed: r
 	}));
-}, e._steps);
-var Ei$1 = a("seed", (t, e) => zn$1(() => t, e));
-var T$1 = C((t, e) => R(t, 1, e.randSeed));
-var Ri$1 = T$1.toBipolar();
-var Xt$1 = (t) => T$1.fmap((e) => e < t);
-var Wi$1 = (t) => p(t).fmap(Xt$1).innerJoin();
-var Hi$1 = Xt$1(.5);
-var Yt$1 = (t) => T$1.fmap((e) => Math.trunc(e * t));
-var Fi$1 = (t) => p(t).fmap(Yt$1).innerJoin();
-var Zt$1 = (t, e) => (e = e.map(p), e.length == 0 ? q : t.range(0, e.length).fmap((n) => {
+}, e._steps), Ei$1 = a("seed", (t, e) => zn$1(() => t, e)), T$1 = C((t, e) => R(t, 1, e.randSeed)), Ri$1 = T$1.toBipolar(), Xt$1 = (t) => T$1.fmap((e) => e < t), Wi$1 = (t) => p(t).fmap(Xt$1).innerJoin(), Hi$1 = Xt$1(.5), Yt$1 = (t) => T$1.fmap((e) => Math.trunc(e * t)), Fi$1 = (t) => p(t).fmap(Yt$1).innerJoin(), Zt$1 = (t, e) => (e = e.map(p), e.length == 0 ? q : t.range(0, e.length).fmap((n) => {
 	const r = Math.min(Math.max(Math.floor(n), 0), e.length - 1);
 	return e[r];
-}));
-var bt$1 = (t, e) => Zt$1(t, e).outerJoin();
-var te$1 = (t, e) => Zt$1(t, e).innerJoin();
-var ji$1 = (...t) => bt$1(T$1, t);
-var Ii$1 = (...t) => te$1(T$1, t);
+})), bt$1 = (t, e) => Zt$1(t, e).outerJoin(), te$1 = (t, e) => Zt$1(t, e).innerJoin(), ji$1 = (...t) => bt$1(T$1, t), Ii$1 = (...t) => te$1(T$1, t);
 f.prototype.choose = function(...t) {
 	return bt$1(this, t);
 };
 f.prototype.choose2 = function(...t) {
 	return bt$1(this.fromBipolar(), t);
 };
-var Ln$1 = (...t) => te$1(T$1.segment(1), t);
-var Vi$1 = Ln$1;
-var ee$1 = function(t, ...e) {
+var Ln$1 = (...t) => te$1(T$1.segment(1), t), Vi$1 = Ln$1, ee$1 = function(t, ...e) {
 	const n = e.map((u) => p(u[0])), r = [];
 	let s = S(0);
 	for (const u of e) s = s.add(u[1]), r.push(s);
@@ -3581,11 +3419,7 @@ var ee$1 = function(t, ...e) {
 		return o.fmap((l) => (d) => n[l.findIndex((m) => m > d, l)]).appLeft(c);
 	};
 	return t.bind(i);
-};
-var Pn$1 = (...t) => ee$1(...t).outerJoin();
-var Di$1 = (...t) => Pn$1(T$1, ...t);
-var En$1 = (...t) => ee$1(T$1.segment(1), ...t).innerJoin();
-var Qi$1 = En$1;
+}, Pn$1 = (...t) => ee$1(...t).outerJoin(), Di$1 = (...t) => Pn$1(T$1, ...t), En$1 = (...t) => ee$1(T$1.segment(1), ...t).innerJoin(), Qi$1 = En$1;
 function Rn$1(t, e = 0) {
 	let n = Math.floor(t), r = n + 1;
 	const s = (l) => 6 * l ** 5 - 15 * l ** 4 + 10 * l ** 3, o = (l) => (d) => (m) => d + s(l) * (m - d), i = R(n, 1, e), u = R(r, 1, e);
@@ -3595,45 +3429,29 @@ function Wn$1(t, e = 0) {
 	const n = Math.floor(t), r = n + 1, s = R(n, 1, e);
 	return ((l, d, m) => l + m * (d - l))(s, s + R(r, 1, e), (t - n) / (r - n)) / 2;
 }
-var $i$1 = C((t, e) => Rn$1(t, e.randSeed));
-var Gi$1 = C((t, e) => Wn$1(t, e.randSeed));
-var Ui$1 = a("degradeByWith", (t, e, n) => (ft$1(t) || (t = S(t)), n.fmap((r) => (s) => r).appLeft(t.filterValues((r) => r > e))));
-var Ki$1 = a("degradeBy", function(t, e) {
+var $i$1 = C((t, e) => Rn$1(t, e.randSeed)), Gi$1 = C((t, e) => Wn$1(t, e.randSeed)), Ui$1 = a("degradeByWith", (t, e, n) => (ft$1(t) || (t = S(t)), n.fmap((r) => (s) => r).appLeft(t.filterValues((r) => r > e)))), Ki$1 = a("degradeBy", function(t, e) {
 	return e._degradeByWith(T$1, t);
-}, !0, !0);
-var Xi$1 = a("degrade", (t) => t._degradeBy(.5), !0, !0);
-var Yi$1 = a("undegradeBy", function(t, e) {
+}, !0, !0), Xi$1 = a("degrade", (t) => t._degradeBy(.5), !0, !0), Yi$1 = a("undegradeBy", function(t, e) {
 	return e._degradeByWith(T$1.fmap((n) => 1 - n), t);
-}, !0, !0);
-var Zi$1 = a("undegrade", (t) => t._undegradeBy(.5), !0, !0);
-var tu$1 = a("sometimesBy", function(t, e, n) {
+}, !0, !0), Zi$1 = a("undegrade", (t) => t._undegradeBy(.5), !0, !0), tu$1 = a("sometimesBy", function(t, e, n) {
 	return p(t).fmap((r) => A(n._degradeBy(r), e(n._undegradeBy(1 - r)))).innerJoin();
-});
-var eu = a("sometimes", function(t, e) {
+}), eu = a("sometimes", function(t, e) {
 	return e._sometimesBy(.5, t);
-});
-var nu = a("someCyclesBy", function(t, e, n) {
+}), nu = a("someCyclesBy", function(t, e, n) {
 	return p(t).fmap((r) => A(n._degradeByWith(T$1._segment(1), r), e(n._degradeByWith(T$1.fmap((s) => 1 - s)._segment(1), 1 - r)))).innerJoin();
-});
-var ru = a("someCycles", function(t, e) {
+}), ru = a("someCycles", function(t, e) {
 	return e._someCyclesBy(.5, t);
-});
-var su = a("often", function(t, e) {
+}), su = a("often", function(t, e) {
 	return e.sometimesBy(.75, t);
-});
-var ou = a("rarely", function(t, e) {
+}), ou = a("rarely", function(t, e) {
 	return e.sometimesBy(.25, t);
-});
-var iu = a("almostNever", function(t, e) {
+}), iu = a("almostNever", function(t, e) {
 	return e.sometimesBy(.1, t);
-});
-var uu = a("almostAlways", function(t, e) {
+}), uu = a("almostAlways", function(t, e) {
 	return e.sometimesBy(.9, t);
-});
-var cu = a("never", function(t, e) {
+}), cu = a("never", function(t, e) {
 	return e;
-});
-var au = a("always", function(t, e) {
+}), au = a("always", function(t, e) {
 	return t(e);
 });
 function ne$1(t) {
@@ -3646,28 +3464,18 @@ function ne$1(t) {
 }
 var lu = a("whenKey", function(t, e, n) {
 	return n.when(ne$1(t), e);
-});
-var fu = a("keyDown", function(t) {
+}), fu = a("keyDown", function(t) {
 	return t.fmap(ne$1);
-});
-var pu = new f(function(t) {
+}), pu = new f(function(t) {
 	return [new w(void 0, t.span, t.span.duration)];
-});
-var Hn$1 = new f(function(t) {
+}), Hn$1 = new f(function(t) {
 	return [new w(void 0, t.span, t.span.duration.div(t.controls?._cps ?? .5))];
-});
-var hu = Hn$1;
-var Fn$1 = new f(function(t) {
+}), hu = Hn$1, Fn$1 = new f(function(t) {
 	return [new w(void 0, t.span, h(1).div(t.span.duration))];
-});
-var du = Fn$1;
-var mu = new f(function(t) {
+}), du = Fn$1, mu = new f(function(t) {
 	const e = h(1).div(t.span.duration);
 	return [new w(void 0, t.span, Math.log(e) / Math.log(2) + 1)];
-});
-var yu = C((t) => t.min(1));
-var wu = C((t) => h(1).sub(t).max(0));
-var gu = a("smooth", (t) => new f((e) => {
+}), yu = C((t) => t.min(1)), wu = C((t) => h(1).sub(t).max(0)), gu = a("smooth", (t) => new f((e) => {
 	const n = t.query(e);
 	if (!n.length) return n;
 	const r = n.reduce((i, u) => u.whole.end.gt(i.whole.end) ? u : i);
@@ -4958,8 +4766,7 @@ var Fl = (e) => S({}).bmod(e), { transient: Ll } = t(["transient", "transsustain
 })))), { loopAtCps: lp, loopatcps: pp } = a(["loopAtCps", "loopatcps"], function(e, s, n) {
 	return dt(e, n, s);
 });
-var ot = (e) => e < .5 ? 1 : 1 - (e - .5) / .5;
-var ht = (e, s, n) => {
+var ot = (e) => e < .5 ? 1 : 1 - (e - .5) / .5, ht = (e, s, n) => {
 	s = p(s), e = p(e), n = p(n);
 	let o = s.fmap((r) => ({ gain: ot(r) })), c = s.fmap((r) => ({ gain: ot(1 - r) }));
 	return A(e.mul(o), n.mul(c));
@@ -4979,16 +4786,7 @@ var z = function(e) {
 	return f.prototype[e] = function(n) {
 		return s(n, this);
 	}, s;
-};
-var up = z("soft");
-var dp = z("hard");
-var fp = z("cubic");
-var hp = z("diode");
-var mp = z("asym");
-var yp = z("fold");
-var wp = z("sinefold");
-var bp = z("chebyshev");
-var Pp = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+}, up = z("soft"), dp = z("hard"), fp = z("cubic"), hp = z("diode"), mp = z("asym"), yp = z("fold"), wp = z("sinefold"), bp = z("chebyshev"), Pp = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
 	__proto__: null,
 	FXr: Rl,
 	FXrel: Nl,
@@ -5715,11 +5513,7 @@ var xp = async (e, s, n) => {
 		meta: o
 	};
 };
-var J;
-var mt;
-var yt;
-var wt;
-var bt;
+var J, mt, yt, wt, bt;
 function Bp() {
 	if (!J) throw new Error("no time set! use setTime to define a time source");
 	return J();
@@ -5912,8 +5706,7 @@ var Rp = a("speak", function(e, s, n) {
 	return n.onSchedule((o) => {
 		$p(o.value, e, s);
 	});
-});
-var Vp = function(e, s = {}) {
+}), Vp = function(e, s = {}) {
 	const n = document.getElementById("code"), o = "background-image:url(" + e + ");background-size:contain;";
 	n.style = o;
 	const { className: c } = n, r = (i, u) => {
@@ -5923,8 +5716,7 @@ var Vp = function(e, s = {}) {
 		})[i]();
 	}, a = Object.entries(s).filter(([i, u]) => typeof u == "function");
 	Object.entries(s).filter(([i, u]) => typeof u == "string").forEach(([i, u]) => r(i, u)), a.length;
-};
-var Wp = () => {
+}, Wp = () => {
 	const e = document.getElementById("code");
 	e && (e.style = "");
 };
@@ -7013,15 +6805,13 @@ function _r(n, A) {
 	if (z !== e && s === n.length) return z;
 	throw z !== e && s < n.length && l(S0()), j0(U, y < n.length ? n.charAt(y) : null, y < n.length ? uu(y, y + 1) : uu(y, y));
 }
-var wr = ["start"];
-var Iu = 3e-4;
-var mr = (n, A) => (e, D) => {
+var wr = ["start"], Iu = 3e-4, mr = (n, A) => (e, D) => {
 	const d = n.source_[D].options_?.ops, _ = e.__steps_source;
 	if (d) for (const g of d) switch (g.type_) {
 		case "stretch": {
-			const o = ["fast", "slow"], { type: p$1, amount: v } = g.arguments_;
-			if (!o.includes(p$1)) throw new Error(`mini: stretch: type must be one of ${o.join("|")} but got ${p$1}`);
-			e = p(e)[p$1](A(v));
+			const o = ["fast", "slow"], { type: p$2, amount: v } = g.arguments_;
+			if (!o.includes(p$2)) throw new Error(`mini: stretch: type must be one of ${o.join("|")} but got ${p$2}`);
+			e = p(e)[p$2](A(v));
 			break;
 		}
 		case "replicate": {
@@ -7043,8 +6833,8 @@ var mr = (n, A) => (e, D) => {
 		case "range": {
 			const o = A(g.arguments_.element);
 			e = p(e);
-			const p$2 = (m, j, S = 1) => Array.from({ length: Math.abs(j - m) / S + 1 }, (Z, G) => m < j ? m + G * S : m - G * S);
-			e = ((m, j) => m.squeezeBind((S) => j.bind((Z) => O(...p$2(S, Z)))))(e, o);
+			const p$1 = (m, j, S = 1) => Array.from({ length: Math.abs(j - m) / S + 1 }, (Z, G) => m < j ? m + G * S : m - G * S);
+			e = ((m, j) => m.squeezeBind((S) => j.bind((Z) => O(...p$1(S, Z)))))(e, o);
 			break;
 		}
 		default: console.warn(`operator "${g.type_}" not implemented`);
@@ -7101,8 +6891,7 @@ function W(n, A$1, e, D = 0) {
 var Ou = (n, A, e = 0) => {
 	const { start: D, end: B } = A.location_, C = n?.split("").slice(D.offset, B.offset).join(""), [d = 0, _ = 0] = C ? C.split(A.source_).map((g) => g.split("").filter((o) => o === " ").length) : [];
 	return [D.offset + d + e, B.offset - _ + e];
-};
-var V = (n, A = 0, e = n) => {
+}, V = (n, A = 0, e = n) => {
 	try {
 		return _r(n);
 	} catch (D) {
@@ -7110,26 +6899,21 @@ var V = (n, A = 0, e = n) => {
 `).length;
 		throw new Error(`[mini] parse error at line ${C}: ${D.message}`);
 	}
-};
-var dr = (n, A, e) => {
+}, dr = (n, A, e) => {
 	const D = V(n, A, e);
 	let B = [];
 	return W(D, n, (C) => {
 		C.type_ === "atom" && B.push(C);
 	}, -1), B;
-};
-var br = (n, A = 0, e) => dr(n, A, e).map((D) => Ou(n, D, A));
-var Nu = (...n) => {
+}, br = (n, A = 0, e) => dr(n, A, e).map((D) => Ou(n, D, A)), Nu = (...n) => {
 	return P(...n.map((e) => {
 		const D = `"${e}"`;
 		return W(V(D), D);
 	}));
-};
-var xr = (n, A) => {
+}, xr = (n, A) => {
 	const e = `"${n}"`;
 	return W(V(e), e, null, A);
-};
-var kr = (n) => {
+}, kr = (n) => {
 	return W(V(n), n);
 };
 function Sr(n) {
