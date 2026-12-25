@@ -34,11 +34,11 @@
   },
   "devDependencies": {
     "@swc/cli": "^0.8.2",
-    "@swc/core": "^1.16.0",
-    "@types/node": "^22.20.7",
+    "@swc/core": "^1.16.32",
+    "@types/node": "^22.20.8",
     "typescript": "~5.9.3",
-    "vitest": "^4.1.12",
-    "vite": "^8.4.1"
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
   },
   "private": true,
   "dependencies": {
