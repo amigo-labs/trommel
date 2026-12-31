@@ -6,17 +6,15 @@ Anweisungen für alle Coding-Agents (Claude Code liest sie über `CLAUDE.md`, da
 
 amigo-trommel ist ein TypeScript-natives Game-Audio-Authoring-Tool. Sample-basierte Voices, Strudel-Pattern-System, Engine-Integration für die Amigo Engine.
 
-**Wichtiges Naming:** Das Tool heißt **amigo-trommel**, nicht Trommel allein oder Chispa.
+Das Tool heißt **amigo-trommel**, nicht Trommel allein oder Chispa.
 
 ## Spec-Lesepfad
 
-Bevor du etwas änderst, lies in dieser Reihenfolge:
+- `docs/specs/audio/_index.md` — Übersicht, Stand je Spec und was noch offen ist
+- `docs/specs/audio/amigo-trommel.md` — Hauptspec (Architektur, Workflow, Phasen)
+- Detail-Specs liegen flach daneben; vor einer Änderung am Verhalten die lesen, die sie betrifft
 
-1. `docs/specs/audio/_index.md` — Übersicht
-2. `docs/specs/audio/amigo-trommel.md` — Hauptspec (Architektur, Workflow)
-3. Die für deine aktuelle Aufgabe relevanten Detail-Specs (alle flach in `docs/specs/audio/`, auch `desktop-native.md` und `mcp.md`)
-
-Spec-Status-Flow: `draft → ready → implementing → stable`. Der Stand je Spec steht in der Tabelle in `_index.md`: `amigo-audio-core` ist `stable`, die übrigen sind `implementing`.
+Status-Flow einer Spec: `draft → ready → implementing → stable`.
 
 ## Stack-Constraints
 
@@ -32,7 +30,7 @@ Spec-Status-Flow: `draft → ready → implementing → stable`. Der Stand je Sp
 
 ### Wo Audio-DSP läuft
 
-Audio-DSP läuft **immer** in Rust. JavaScript triggert Voices (sagt *was* passieren soll), Rust führt aus (macht *wie*). Das ist nicht verhandelbar — kein DSP-Code in JS.
+Audio-DSP läuft immer in Rust: JavaScript triggert Voices (*was*), Rust rechnet (*wie*). Kein DSP-Code in JS.
 
 ### Wo Strudel läuft
 
@@ -50,12 +48,6 @@ Zwei Render-Pfade in `amigo-audio-core`:
 - `render_realtime` für Runtime: plattform-spezifische Optimierungen erlaubt
 
 Pre-Render-Output wird in CI via Hash-Test validiert.
-
-## Stand und offene Punkte
-
-Phase 1 ist in Umsetzung, seit v0.2.0 gibt es Releases. Offen laut `_index.md`: Tauri-Integration der Runtime, Opus/OGG im Build-Tool, persistente User-Marker, Encoder sowie ZIP-, npm- und Bild-Exporte.
-
-Jede Änderung führt zu einem lauffähigen Zustand. Keine wochenlangen Refactoring-Phasen ohne sichtbares Ergebnis.
 
 ## Toolchain und Befehle
 
@@ -85,6 +77,8 @@ pnpm --filter amigo-trommel tauri dev
 cd apps/amigo-trommel/src-tauri && mkdir -p ../dist && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
+- Vor einem Commit müssen die Befehle oben für die geänderten Teile grün sein; die CI (`.github/workflows/ci.yml`) führt sie alle aus, die Rust-Tests auch unter Windows und macOS.
+- `pnpm test` in Runtime und Editor braucht das Ergebnis von `pnpm build:wasm`; ohne es scheitern die Tests am fehlenden Modul `src/wasm/amigo_audio_core.js`.
 - **Generiert:** `crates/amigo-trommel-js/js/` ist die gebündelte Runtime für QuickJS. Nach Änderungen an `packages/amigo-trommel-runtime` `pnpm --filter @amigo/trommel bundle:core` laufen lassen und committen, sonst wird die CI rot.
 - **Releases:** Conventional Commits; release-please pflegt den Release-PR, nach dem Merge baut `release.yml` Installer und CLIs (`docs/RELEASING.md`).
 
@@ -93,16 +87,11 @@ cd apps/amigo-trommel/src-tauri && mkdir -p ../dist && cargo fmt --check && carg
 ### Rust
 
 - Edition 2024, `unsafe_code = "deny"` im Workspace
-- `cargo fmt` vor jedem Commit
-- `cargo clippy` darf keine Warnings haben
 - Tests in `tests/`, Benchmarks in `benches/`
-- Determinismus-Tests laufen auf allen Plattformen in CI
 
 ### TypeScript
 
-- Strict Mode aktiviert
-- Keine `any`-Types ohne expliziten Kommentar warum
-- ESLint mit Standard-Regeln
+- Kein `any` ohne Kommentar, warum
 - Voice-Definitionen müssen ohne `unknown`-Casts durch das Type-System gehen
 
 ### Svelte
@@ -110,27 +99,15 @@ cd apps/amigo-trommel/src-tauri && mkdir -p ../dist && cargo fmt --check && carg
 - Svelte 5 mit Runes (`$state`, `$derived`, `$effect`)
 - Kein Svelte-3/4-Pattern (no `let`-reactivity, no `$:`)
 
-## Testing-Strategie
+## Tests und Performance-Ziele
 
-### Unit-Tests
-
-- Rust: pro DSP-Modul Unit-Tests mit bekannten Input/Output-Paaren
-- TypeScript: Vitest für Voice/Pattern-Serialization, Type-Tests
-
-### Integration-Tests
-
-- End-to-End Voice → Pattern → Audio-Render in CI
-- Cross-Plattform Determinismus-Tests (Linux + Windows + macOS in CI)
-
-### Performance-Benchmarks
-
-- Voice-Trigger-Latenz < 1ms
-- Realtime-Render: 256 Voices parallel ohne Dropouts (44.1kHz, Buffer 128)
-- Audio-Analyse: 30s Sample in < 1s
+- DSP-Module gegen bekannte Input/Output-Paare, Voice- und Pattern-Serialisierung mit Vitest, dazu End-to-End-Renders (Voice → Pattern → Audio)
+- Die Determinismus-Hashes sind plattformübergreifend; ein geänderter Hash heißt, dass sich der gerenderte Klang geändert hat
+- Ziele, gemessen von `cargo bench` (oben): Trigger-Latenz unter 1 ms, 256 Voices parallel in Echtzeit (44,1 kHz, Buffer 128), Analyse von 30 s Audio in unter 1 s
 
 ## Verbotene Ansätze
 
-Folgende Patterns sind absichtlich nicht erlaubt:
+Bewusst entschieden, mit Grund:
 
 - **Synthese-from-Scratch Voices** (Phase 1): Voices basieren auf Samples. Oscillator-Sources sind Phase 2.
 - **Eigene Pattern-Sprache:** Strudel wird direkt verwendet. Keine eigene Sprach-Implementation.
@@ -142,9 +119,7 @@ Folgende Patterns sind absichtlich nicht erlaubt:
 
 ## Phasen-Disziplin
 
-Phase 1 ist explizit definiert. Wenn du beim Implementieren auf ein Feature stößt, das in „Phase 2 — Erweiterungen" steht, **baue es nicht ein**. Erstelle stattdessen ein Issue oder TODO und arbeite an Phase-1-Scope weiter.
-
-Versuchung wird groß sein, „nur kurz" Oscillator-Sources oder ML-Drum-Transcription einzubauen. Tu's nicht. Phase 1 muss zuerst rund werden.
+Phase 1 muss zuerst rund werden. Ein Feature aus „Phase 2 (Erweiterungen)" der Hauptspec (z. B. Oscillator-Sources, ML-Drum-Transcription) wird nicht mitgebaut, auch nicht „nur kurz"; halte es als Issue oder TODO fest.
 
 ## Verzeichnis-Struktur
 
@@ -174,8 +149,8 @@ trommel/
 
 Wenn du beim Implementieren merkst, dass eine Spec lückenhaft, widersprüchlich oder unklar ist:
 
-1. **Implementiere nicht ad-hoc.** Stoppe, dokumentiere die Frage.
-2. **Schlage Spec-Änderung vor:** Konkrete Diff-artige Beschreibung, was geändert werden soll und warum.
-3. **Erst nach Bestätigung implementieren.**
+1. Nicht ad hoc implementieren: anhalten und die Frage festhalten.
+2. Eine konkrete Spec-Änderung vorschlagen (was, warum, als Diff).
+3. Erst nach Bestätigung implementieren.
 
-Specs sind die Single-Source-of-Truth des Designs. Code soll Specs entsprechen, nicht umgekehrt.
+Der Code folgt den Specs, nicht umgekehrt.
