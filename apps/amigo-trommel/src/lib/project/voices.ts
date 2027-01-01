@@ -120,7 +120,10 @@ export async function importSample(
     voiceId = `${base}${n}`;
   }
   let samplePath = join(SAMPLES_DIR, group, basename(fileName));
-  if (await fs.exists(samplePath)) samplePath = join(SAMPLES_DIR, group, `${voiceId}.${extension(fileName)}`);
+  // The voice name may be free while its sample file belongs to another voice.
+  for (let n = 1; await fs.exists(samplePath); n++) {
+    samplePath = join(SAMPLES_DIR, group, `${voiceId}${n > 1 ? `-${n}` : ''}.${extension(fileName)}`);
+  }
   const voiceFile = join(VOICES_DIR, group, `${voiceId}.ts`);
   await fs.writeBytes(samplePath, bytes);
   await fs.writeText(voiceFile, voiceFileSource(voiceId, voiceFile, samplePath));

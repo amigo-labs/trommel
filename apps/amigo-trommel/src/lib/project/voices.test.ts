@@ -69,6 +69,18 @@ describe('sample import', () => {
     await expect(importSample(fs, 'notes.txt', new Uint8Array())).rejects.toThrow(/unsupported/);
   });
 
+  it('never overwrites a sample another voice uses', async () => {
+    const other = new Uint8Array([1, 2, 3]);
+    const fs = new MemoryProjectFs('p', {
+      'samples/kick.wav': other,
+      'voices/bassDrum.ts': `import { defineVoice, sample } from '@amigo/trommel'; export const bassDrum = defineVoice({ source: sample({ file: '../samples/kick.wav' }) });`,
+    });
+    const imported = await importSample(fs, 'kick.wav', kickWav, '', ['bassDrum']);
+    expect(await fs.readBytes('samples/kick.wav')).toEqual(other);
+    expect(imported.samplePath).toBe('samples/kick-2.wav');
+    expect(await fs.readBytes(imported.samplePath)).toEqual(kickWav);
+  });
+
   it('derives identifiers and relative paths', () => {
     expect(voiceIdentifier('808-kick_hard.WAV')).toBe('v808KickHard');
     expect(voiceIdentifier('---.wav')).toBe('voice');
