@@ -7941,22 +7941,19 @@ function parseMidiFile(bytes) {
 			const channel = status & 15;
 			const second = kind === 192 || kind === 208 ? 0 : u8();
 			const key = channel * 128 + first;
-			if (kind === 144 && second > 0) open.set(key, {
+			if (kind === 144 && second > 0) open.set(key, [...open.get(key) ?? [], {
 				tick,
 				velocity: second
-			});
+			}]);
 			else if (kind === 128 || kind === 144 && second === 0) {
-				const on = open.get(key);
-				if (on) {
-					track.notes.push({
-						tick: on.tick,
-						duration: tick - on.tick,
-						channel,
-						note: first,
-						velocity: on.velocity
-					});
-					open.delete(key);
-				}
+				const on = open.get(key)?.shift();
+				if (on) track.notes.push({
+					tick: on.tick,
+					duration: tick - on.tick,
+					channel,
+					note: first,
+					velocity: on.velocity
+				});
 			} else if (kind === 176) track.controllers?.push({
 				tick,
 				channel,
@@ -7964,7 +7961,7 @@ function parseMidiFile(bytes) {
 				value: second
 			});
 		}
-		for (const [key, on] of open) track.notes.push({
+		for (const [key, held] of open) for (const on of held) track.notes.push({
 			tick: on.tick,
 			duration: tick - on.tick,
 			channel: Math.floor(key / 128),
@@ -8111,11 +8108,10 @@ function suggestDrumVoice(note) {
 */
 function midiToStepTracks(file, assign, stepsPerBar = 16) {
 	const tempo = file.tempos[0]?.bpm ?? 120;
-	const ticksPerBar = file.ppq * 4;
-	const ticksPerStep = ticksPerBar / stepsPerBar;
-	let lastTick = 0;
-	for (const t of file.tracks) for (const n of t.notes) lastTick = Math.max(lastTick, n.tick + 1);
-	const bars = Math.max(1, Math.ceil(lastTick / ticksPerBar));
+	const ticksPerStep = file.ppq * 4 / stepsPerBar;
+	let lastStep = 0;
+	for (const t of file.tracks) for (const n of t.notes) lastStep = Math.max(lastStep, Math.round(n.tick / ticksPerStep));
+	const bars = Math.ceil((lastStep + 1) / stepsPerBar);
 	const total = bars * stepsPerBar;
 	const tracks = /* @__PURE__ */ new Map();
 	let offGrid = 0;
@@ -8126,7 +8122,6 @@ function midiToStepTracks(file, assign, stepsPerBar = 16) {
 			const exact = n.tick / ticksPerStep;
 			const step = Math.round(exact);
 			if (Math.abs(exact - step) > .05) offGrid++;
-			if (step >= total) continue;
 			const st = tracks.get(voice) ?? {
 				voice,
 				steps: Array.from({ length: total }, () => ({
