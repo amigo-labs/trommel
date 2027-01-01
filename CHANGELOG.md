@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/amigo-labs/trommel/compare/v0.2.0...v0.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **agent:** leave no file behind when a voice or an edit is refused ([d07acd0](https://github.com/amigo-labs/trommel/commit/d07acd016cbe3e56f811d2542252895fd2af5096))
+* **build:** point nested dynamic patterns at their module ([ebdc1c0](https://github.com/amigo-labs/trommel/commit/ebdc1c024bb25b212f29a829ec686b449e920a86))
+* **desktop:** save and load files whose names are not plain ASCII ([dbb5a12](https://github.com/amigo-labs/trommel/commit/dbb5a12aa29ce9b5a9fb1f6e480584b4cfd78723))
+* **editor:** never overwrite an existing sample when importing ([e81d0d3](https://github.com/amigo-labs/trommel/commit/e81d0d3cbc63a4ca048b68105b9fe0b8adb3b0ea))
+* **runtime:** import `note` in new patterns with melodic tracks ([740b009](https://github.com/amigo-labs/trommel/commit/740b009f600de95ce6d507cdd6d6e1ec0950c150))
+* **runtime:** keep re-struck notes and notes just before the bar line in MIDI import ([11061d4](https://github.com/amigo-labs/trommel/commit/11061d4ab71475611d9d358aa9a21d531490d0be))
+
 ## [0.2.0](https://github.com/amigo-labs/trommel/compare/v0.1.0...v0.2.0) (2026-12-06)
 
 
