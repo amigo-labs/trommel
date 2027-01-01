@@ -140,6 +140,38 @@ fn reports_errors_of_broken_projects() {
     );
 }
 
+/// `patterns/boss/phase1.ts`: the re-export of a dynamic pattern in a
+/// subfolder points at its module.
+#[test]
+fn nested_dynamic_patterns_reexport_their_module() {
+    let dir = temp_dir("nested");
+    std::fs::create_dir_all(dir.join("patterns/boss")).unwrap();
+    std::fs::write(
+        dir.join("patterns/boss/phase1.ts"),
+        "import { s } from '@strudel/core';\nexport default s('bd?');\n",
+    )
+    .unwrap();
+    let project = Project::load(&dir, StrategyOverride::default(), None).unwrap();
+    assert!(project.errors.is_empty(), "{:?}", project.errors);
+    let bundle = build(
+        &project,
+        &BuildOptions {
+            output: dir.join("dist"),
+            sample_rate: 48_000,
+            verbose: false,
+        },
+    )
+    .unwrap()
+    .bundle;
+    let entry = bundle.join("patterns/dynamic/boss/phase1.js");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let target = source.split('\'').nth(1).unwrap();
+    assert!(
+        entry.parent().unwrap().join(target).is_file(),
+        "{source} leads nowhere"
+    );
+}
+
 #[test]
 fn hash_helper() {
     assert_eq!(
