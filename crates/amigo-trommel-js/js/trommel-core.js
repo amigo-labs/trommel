@@ -7716,7 +7716,7 @@ function setPatternMixer(src, mixer) {
 }
 /** Source of a new pattern file. */
 function newPatternSource(tracks, tempo = 120) {
-	return `import { stack, s } from '@strudel/core';
+	return `import { ${tracks.some((t) => /\bnote\s*\(/.test(t)) ? "stack, s, note" : "stack, s"} } from '@strudel/core';
 import { definePattern } from '@amigo/trommel';
 
 export default definePattern({
