@@ -93,4 +93,9 @@ describe('pattern source editing', () => {
     const def = await evaluate(newPatternSource(['s("bd*4")', 's("~ sd")'], 100));
     expect(def.tempo).toBe(100);
   });
+
+  it('imports `note` for melodic tracks', async () => {
+    const def = await evaluate(newPatternSource(['s("bd*4")', 'note("36 ~").s("bass")'], 100));
+    expect(def.tempo).toBe(100);
+  });
 });

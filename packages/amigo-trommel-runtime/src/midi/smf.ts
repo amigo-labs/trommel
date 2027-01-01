@@ -151,7 +151,8 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
       continue;
     }
     const track: MidiTrack = { notes: [], controllers: [] };
-    const open = new Map<number, { tick: number; velocity: number }>();
+    // A list per key: a pitch can be struck again before its note-off.
+    const open = new Map<number, { tick: number; velocity: number }[]>();
     let tick = 0;
     let status = 0;
     while (pos < end) {
@@ -186,19 +187,20 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
       const second = kind === 0xc0 || kind === 0xd0 ? 0 : u8();
       const key = channel * 128 + first;
       if (kind === 0x90 && second > 0) {
-        open.set(key, { tick, velocity: second });
+        open.set(key, [...(open.get(key) ?? []), { tick, velocity: second }]);
       } else if (kind === 0x80 || (kind === 0x90 && second === 0)) {
-        const on = open.get(key);
+        const on = open.get(key)?.shift();
         if (on) {
           track.notes.push({ tick: on.tick, duration: tick - on.tick, channel, note: first, velocity: on.velocity });
-          open.delete(key);
         }
       } else if (kind === 0xb0) {
         track.controllers?.push({ tick, channel, controller: first, value: second });
       }
     }
-    for (const [key, on] of open) {
-      track.notes.push({ tick: on.tick, duration: tick - on.tick, channel: Math.floor(key / 128), note: key % 128, velocity: on.velocity });
+    for (const [key, held] of open) {
+      for (const on of held) {
+        track.notes.push({ tick: on.tick, duration: tick - on.tick, channel: Math.floor(key / 128), note: key % 128, velocity: on.velocity });
+      }
     }
     track.notes.sort((a, c) => a.tick - c.tick || a.note - c.note);
     pos = end;

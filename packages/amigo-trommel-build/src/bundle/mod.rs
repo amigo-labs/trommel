@@ -157,9 +157,11 @@ pub fn build(project: &Project, options: &BuildOptions) -> Result<BuildReport> {
                 }
                 let entry = format!("modules/{}.js", p.file.trim_end_matches(".ts"));
                 let path = format!("patterns/dynamic/{}.js", p.name);
+                // `boss/phase1` lies one folder deeper.
+                let up = "../".repeat(path.matches('/').count());
                 fs::write(
                     &bundle.join(&path),
-                    format!("export {{ default }} from '../../{entry}';\n"),
+                    format!("export {{ default }} from '{up}{entry}';\n"),
                 )?;
                 let meta = json!({
                     "entry": entry,

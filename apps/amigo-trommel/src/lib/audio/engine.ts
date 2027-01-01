@@ -31,7 +31,7 @@ async function tauriTransport(): Promise<AudioIpcTransport> {
   const { listen } = await import('@tauri-apps/api/event');
   return {
     send: (message) => invoke('audio_message', { message: JSON.stringify(message) }),
-    loadSample: (key, bytes) => invoke('audio_load_sample', bytes, { headers: { 'x-trommel-key': key } }),
+    loadSample: (key, bytes) => invoke('audio_load_sample', bytes, { headers: { 'x-trommel-key': encodeURIComponent(key) } }),
     subscribe: (listener) => {
       const off = listen<NativeAudioUpdate>('trommel://audio', (e) => listener(e.payload));
       return () => void off.then((f) => f());

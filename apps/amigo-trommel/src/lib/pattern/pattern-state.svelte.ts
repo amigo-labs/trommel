@@ -306,11 +306,7 @@ export class PatternState {
     const slug = name.trim().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'pattern';
     let file = `${PATTERNS_DIR}/${slug}.ts`;
     for (let n = 2; await fs.exists(file); n++) file = `${PATTERNS_DIR}/${slug}-${n}.ts`;
-    const src = newPatternSource(tracks.length ? tracks : ['s("~")'], tempo).replace(
-      "import { stack, s } from '@strudel/core';",
-      `import { stack, s${tracks.some((t) => t.startsWith('note(')) ? ', note' : ''} } from '@strudel/core';`,
-    );
-    await fs.writeText(file, src);
+    await fs.writeText(file, newPatternSource(tracks.length ? tracks : ['s("~")'], tempo));
     await this.scan();
     await this.select(file);
     return file;

@@ -68,7 +68,33 @@ describe('SMF', () => {
   });
 });
 
+describe('SMF with overlapping notes', () => {
+  it('keeps both notes when a pitch is struck again before its note-off', () => {
+    // on C4 (100), on C4 (90) at 48, off at 96, off at 144.
+    const track = [0x00, 0x90, 60, 100, 48, 0x90, 60, 90, 48, 0x80, 60, 0, 48, 0x80, 60, 0, 0x00, 0xff, 0x2f, 0x00];
+    const f = parseMidiFile(
+      new Uint8Array([
+        ...[0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96],
+        ...[0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, track.length],
+        ...track,
+      ]),
+    );
+    expect(f.tracks[0]?.notes.map((n) => [n.tick, n.duration, n.velocity])).toEqual([
+      [0, 96, 100],
+      [48, 96, 90],
+    ]);
+  });
+});
+
 describe('pattern ↔ MIDI', () => {
+  it('keeps a note played just before the bar line', () => {
+    const note = (tick: number): MidiNote => ({ tick, duration: 24, channel: 9, note: 36, velocity: 100 });
+    const file = { ppq: 96, tempos: [], tracks: [{ notes: [note(0), note(380)] }] };
+    const imported = midiToStepTracks(file, () => 'kick');
+    expect(imported.bars).toBe(2);
+    expect(imported.tracks[0]?.steps.flatMap((st, i) => (st.on ? [i] : []))).toEqual([0, 16]);
+  });
+
   it('exports drums on channel 10 with GM notes and melodic voices with pitch', () => {
     const midi = patternToMidi(
       { pattern: stack(s('bd*2').gain(0.5), s('~ sd'), note('c2 g2').s('bass')), tempo: 120 },

@@ -380,9 +380,9 @@ Die amigo-engine liegt in einem eigenen Repository. Dieses Repository liefert di
 
 Diese Hauptspec wird ergänzt durch:
 
-- `amigo-trommel/voice-mode.md` — Voice-Modus im Detail
-- `amigo-trommel/pattern-mode.md` — Pattern-Modus (Grid + Code) im Detail
-- `amigo-trommel/audio-analysis.md` — Klassische DSP-Audio-Analyse
+- `voice-mode.md` — Voice-Modus im Detail
+- `pattern-mode.md` — Pattern-Modus (Grid + Code) im Detail
+- `audio-analysis.md` — Klassische DSP-Audio-Analyse
 - `amigo-audio-core.md` — Rust-Crate-Spec
 - `amigo-trommel-runtime.md` — JS-Runtime-Layer-Spec
 - `amigo-trommel-build.md` — Build-Tool-Spec

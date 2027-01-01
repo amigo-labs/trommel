@@ -263,6 +263,9 @@ export class TauriProjectFs implements ProjectFs {
   }
 
   writeBytes(path: string, bytes: Uint8Array): Promise<void> {
-    return this.invoke<void>('project_write', bytes, { headers: { 'x-trommel-path': normalize(path) } });
+    return this.invoke<void>('project_write', bytes, {
+      // HTTP headers carry ASCII only; the shell decodes it.
+      headers: { 'x-trommel-path': encodeURIComponent(normalize(path)) },
+    });
   }
 }

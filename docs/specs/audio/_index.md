@@ -31,9 +31,9 @@ Phase 1 in Umsetzung (Pincel steht auf v1.21, die Voraussetzung ist erfüllt). S
 ### Architektur und Workflow
 
 - **[amigo-trommel.md](./amigo-trommel.md)** — Hauptspec mit Architektur-Übersicht, Workflow, Cross-Mode-Concerns, Phase-Definition
-- **[amigo-trommel/voice-mode.md](./amigo-trommel/voice-mode.md)** — Voice-Modus im Detail
-- **[amigo-trommel/pattern-mode.md](./amigo-trommel/pattern-mode.md)** — Pattern-Modus mit Grid-View und Code-View
-- **[amigo-trommel/audio-analysis.md](./amigo-trommel/audio-analysis.md)** — Klassische DSP-Audio-Analyse (Beat, Onset, Loop, Silence)
+- **[voice-mode.md](./voice-mode.md)** — Voice-Modus im Detail
+- **[pattern-mode.md](./pattern-mode.md)** — Pattern-Modus mit Grid-View und Code-View
+- **[audio-analysis.md](./audio-analysis.md)** — Klassische DSP-Audio-Analyse (Beat, Onset, Loop, Silence)
 
 ### Sub-Komponenten
 

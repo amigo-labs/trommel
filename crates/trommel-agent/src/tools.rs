@@ -138,7 +138,12 @@ fn write_validated(
     let path = root.join(file);
     let rel = ws.relative(&path);
     let path = ws.resolve_write(&rel)?;
-    let before = fs::read_to_string(&path).ok();
+    // Bytes, not text: a file that is not UTF-8 must come back as well.
+    let before = match fs::read(&path) {
+        Ok(b) => Some(b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
     fs::write(&path, src)?;
     let restore = || match &before {
         Some(b) => fs::write(&path, b),
@@ -395,6 +400,12 @@ fn voice_create(ws: &Workspace, a: &Args) -> Res {
         .unwrap_or_else(|| format!("voices/{id}.ts"));
     if !file.ends_with(".ts") {
         return Err(AgentError::new("voice file must end in .ts"));
+    }
+    // The project only reads voices from there (`index.ts` re-exports them).
+    if !file.starts_with("voices/") || file.ends_with("/index.ts") || file.ends_with(".d.ts") {
+        return Err(AgentError::new(format!(
+            "voice file must be below voices/ and not an index.ts: {file}"
+        )));
     }
     let p = load(&root, None)?;
     if let Some(v) = p.voices.iter().find(|v| v.id == id) {

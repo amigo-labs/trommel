@@ -132,9 +132,10 @@ export function midiToStepTracks(
   const tempo = file.tempos[0]?.bpm ?? DEFAULT_TEMPO;
   const ticksPerBar = file.ppq * 4;
   const ticksPerStep = ticksPerBar / stepsPerBar;
-  let lastTick = 0;
-  for (const t of file.tracks) for (const n of t.notes) lastTick = Math.max(lastTick, n.tick + 1);
-  const bars = Math.max(1, Math.ceil(lastTick / ticksPerBar));
+  // From the rounded steps: a note just before a bar line lands on the next bar.
+  let lastStep = 0;
+  for (const t of file.tracks) for (const n of t.notes) lastStep = Math.max(lastStep, Math.round(n.tick / ticksPerStep));
+  const bars = Math.ceil((lastStep + 1) / stepsPerBar);
   const total = bars * stepsPerBar;
   const tracks = new Map<string, StepTrack>();
   let offGrid = 0;
@@ -145,7 +146,6 @@ export function midiToStepTracks(
       const exact = n.tick / ticksPerStep;
       const step = Math.round(exact);
       if (Math.abs(exact - step) > 0.05) offGrid++;
-      if (step >= total) continue;
       const st = tracks.get(voice) ?? {
         voice,
         steps: Array.from({ length: total }, () => ({ on: false, velocity: 1 })),

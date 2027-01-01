@@ -358,6 +358,60 @@ fn midi_roundtrip() {
     assert_eq!(voices, ["kick", "snare"]);
 }
 
+/// A melodic channel becomes `note(...)` tracks, which the new file imports.
+#[test]
+fn midi_import_of_a_melody_evaluates() {
+    let (d, mut s) = demo(false);
+    let track = [
+        0x00, 0x90, 60, 100, 0x60, 0x80, 60, 0, 0x00, 0xff, 0x2f, 0x00,
+    ];
+    let mut mid = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk\0\0\0".to_vec();
+    mid.push(track.len() as u8);
+    mid.extend(track);
+    fs::write(d.path().join("melody.mid"), mid).unwrap();
+    let imp = ok_json(&call(
+        &mut s,
+        "midi.import",
+        json!({ "project": "demo", "path": "melody.mid", "name": "melody", "voices": { "60": "kick" } }),
+    ));
+    assert_eq!(imp["voices"], json!(["kick"]));
+    assert_eq!(imp["bars"], 1);
+    assert!(imp["events"].as_u64().unwrap() > 0);
+}
+
+/// The project only reads voices below `voices/`: anywhere else the tool
+/// must refuse instead of leaving a file behind and reporting an error.
+#[test]
+fn voice_create_outside_the_voices_folder_leaves_no_file() {
+    let (d, mut s) = demo(false);
+    for file in ["kick2.ts", "voices/index.ts", "patterns/kick2.ts"] {
+        err_text(&call(
+            &mut s,
+            "voice.create",
+            json!({
+                "project": "demo", "id": "kick2", "file": file,
+                "definition": { "kind": "sample", "source": { "kind": "sample", "file": "samples/drums/kick-808.wav" } },
+            }),
+        ));
+        assert!(!d.path().join("demo").join(file).exists(), "{file}");
+    }
+}
+
+/// A rejected edit gives back the old file, also when it is not UTF-8.
+#[test]
+fn rejected_edit_restores_a_file_that_is_not_utf8() {
+    let (d, mut s) = demo(false);
+    let path = d.path().join("demo/patterns/latin1.ts");
+    let old = b"// Gr\xfc\xdfe\nexport default 1;\n".to_vec();
+    fs::write(&path, &old).unwrap();
+    err_text(&call(
+        &mut s,
+        "pattern.update",
+        json!({ "project": "demo", "name": "latin1", "source": "export default ;" }),
+    ));
+    assert_eq!(fs::read(&path).unwrap(), old);
+}
+
 #[test]
 fn build_writes_bundle() {
     let (d, mut s) = demo(false);
