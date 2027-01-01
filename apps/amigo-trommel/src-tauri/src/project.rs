@@ -156,18 +156,38 @@ pub fn project_read(path: String, state: State<'_, ProjectState>) -> Result<Resp
     Ok(Response::new(bytes))
 }
 
+/// A text header of a raw-body command. The editor sends it percent-encoded
+/// (`encodeURIComponent`): HTTP headers carry ASCII only.
+pub fn text_header(headers: &tauri::http::HeaderMap, name: &str) -> Result<String, String> {
+    let value = headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| format!("missing {name} header"))?;
+    percent_decode(value).ok_or_else(|| format!("invalid {name} header: {value}"))
+}
+
+/// Reverses `encodeURIComponent`.
+fn percent_decode(text: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut bytes = text.bytes();
+    while let Some(b) = bytes.next() {
+        out.push(if b == b'%' {
+            let mut digit = || char::from(bytes.next()?).to_digit(16);
+            u8::try_from(digit()? * 16 + digit()?).ok()?
+        } else {
+            b
+        });
+    }
+    String::from_utf8(out).ok()
+}
+
 /// Writes raw bytes from the request body; the path comes in a header.
 #[tauri::command]
 pub fn project_write(
     request: tauri::ipc::Request<'_>,
     state: State<'_, ProjectState>,
 ) -> Result<(), String> {
-    let path = request
-        .headers()
-        .get("x-trommel-path")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("missing x-trommel-path header")?
-        .to_owned();
+    let path = text_header(request.headers(), "x-trommel-path")?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected a raw body".into());
     };
@@ -181,6 +201,24 @@ pub fn project_write(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_headers_carry_any_file_name() {
+        let header = |value: &str| {
+            let mut h = tauri::http::HeaderMap::new();
+            h.insert("x-trommel-path", value.parse().unwrap());
+            text_header(&h, "x-trommel-path")
+        };
+        assert_eq!(header("voices/kick.ts").unwrap(), "voices/kick.ts");
+        assert_eq!(
+            header("samples%2FTr%C3%B6mmel%20100%25.wav").unwrap(),
+            "samples/Trömmel 100%.wav"
+        );
+        for bad in ["a%", "a%2", "a%zz", "%+1", "%ff"] {
+            assert!(header(bad).is_err(), "{bad}");
+        }
+        assert!(text_header(&tauri::http::HeaderMap::new(), "x-trommel-path").is_err());
+    }
 
     #[test]
     fn paths_stay_inside_the_project() {

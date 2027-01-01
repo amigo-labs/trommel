@@ -61,12 +61,7 @@ pub fn audio_load_sample(
     request: tauri::ipc::Request<'_>,
     state: State<'_, AudioState>,
 ) -> Result<(), String> {
-    let key = request
-        .headers()
-        .get("x-trommel-key")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("missing x-trommel-key header")?
-        .to_owned();
+    let key = crate::project::text_header(request.headers(), "x-trommel-key")?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected a raw body".into());
     };
